@@ -96,9 +96,9 @@ textarea { padding: 0.8rem 1rem; line-height: 1.55; resize: vertical; field-sizi
 #prompts h2 { font-size: 1.25rem; color: var(--text); margin-bottom: 0.75rem; }
 #prompts-done {
   position: fixed; inset: auto 0 0; padding: 1.5rem 1.25rem calc(env(safe-area-inset-bottom) + 1rem);
-  background: linear-gradient(transparent, var(--night) 30%);
+  background: linear-gradient(transparent, var(--night) 30%); pointer-events: none;
 }
-#prompts-done button { display: block; max-width: 31.5rem; min-height: 4rem; margin: 0 auto; font-size: 1.15rem; }
+#prompts-done button { pointer-events: auto; display: block; max-width: 31.5rem; min-height: 4rem; margin: 0 auto; font-size: 1.15rem; }
 
 /* Journal */
 header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
