@@ -43,14 +43,35 @@
       <button id="capture-action" class="secondary" type="button" hidden></button>
     </main>
 
+    <main id="prompts" hidden>
+      <p id="prompts-status" class="status" role="status"></p>
+      <div id="questions"></div>
+      <div id="prompts-done"></div>
+    </main>
+
     <main id="journal" hidden>
       <header>
         <h1>Dreams</h1>
-        <button id="logout" class="quiet" type="button">Log out</button>
+        <button id="open-settings" class="quiet" type="button">Settings</button>
       </header>
+      <input id="search" type="search" placeholder="Search your dreams" aria-label="Search your dreams" enterkeyhint="search" autocomplete="off">
+      <div id="filters"></div>
       <p id="journal-status" class="status" role="status"></p>
       <ol id="dreams"></ol>
       <button id="older" class="secondary" type="button" hidden>Show older dreams</button>
+    </main>
+
+    <main id="dream" hidden></main>
+
+    <main id="settings" hidden>
+      <header>
+        <button id="close-settings" class="quiet" type="button">‹ Dreams</button>
+      </header>
+      <h1>Settings</h1>
+      <p class="note">The export is one zip file with every recording, a text file to read and a data file for other apps.</p>
+      <button id="export" class="primary" type="button">Export everything</button>
+      <p id="settings-status" class="status" role="status"></p>
+      <button id="logout" class="secondary" type="button">Log out</button>
     </main>
 
     <nav id="nav" hidden>

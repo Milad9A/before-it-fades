@@ -1,10 +1,22 @@
-import { partCount, PART_BYTES, type Dream, type DreamStatus, type RecordingInfo } from "../shared";
+import {
+  MAX_TITLE,
+  MAX_TRANSCRIPT,
+  partCount,
+  PART_BYTES,
+  type Dream,
+  type DreamEdit,
+  type DreamStatus,
+  type Label,
+  type RecordingInfo,
+} from "../shared";
+import { processDream } from "./ai";
 import { HttpError, json, readJson } from "./http";
-import { DREAMS_PER_PAGE, MAX_PARTS, TRANSCRIPTION_MODEL } from "./settings";
+import { addLabels, allLabels, readLabels, removeUnusedLabels } from "./labels";
+import { DREAMS_PER_PAGE, MAX_PARTS } from "./settings";
 
 const MINUTE = 60_000;
-/** A transcription that takes longer than this was cut off. */
-const STALE_AFTER = 3 * MINUTE;
+/** A step that takes longer than this was cut off. */
+export const STALE_AFTER = 3 * MINUTE;
 const MAX_AUTOMATIC_ATTEMPTS = 5;
 
 interface DreamRow {
@@ -13,12 +25,23 @@ interface DreamRow {
   duration_ms: number;
   status: DreamStatus;
   status_at: number;
+  title: string | null;
   transcript: string | null;
+  labels: string;
   error: string | null;
   attempts: number;
   audio_type: string;
   audio_bytes: number;
 }
+
+const SELECT_DREAM = `SELECT dreams.*, (
+    SELECT json_group_array(json_object('kind', kind, 'name', name))
+    FROM dream_labels JOIN labels ON labels.id = label_id WHERE dream_id = dreams.id
+  ) AS labels FROM dreams`;
+
+const SEARCH_TEXT = `LOWER(COALESCE(title, '') || ' ' || COALESCE(transcript, '') || ' ' || COALESCE((
+    SELECT GROUP_CONCAT(name, ' ') FROM dream_labels JOIN labels ON labels.id = label_id WHERE dream_id = dream.id
+  ), ''))`;
 
 const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
 
@@ -81,25 +104,102 @@ export async function finishUpload(env: Env, ctx: ExecutionContext, id: string):
       .bind(Date.now(), id)
       .run();
     // Carries on for up to 30 seconds if the phone goes back to sleep. If that isn't enough, the app asks again.
-    ctx.waitUntil(transcribe(env, id));
+    ctx.waitUntil(processDream(env, id));
   }
   return json({ saved: true });
+}
+
+// ---- Changing ----
+
+/** What was tapped right after recording. It is added to what the AI finds, whichever comes first. */
+export async function saveAnswers(request: Request, env: Env, id: string): Promise<Response> {
+  const labels = readLabels((await readJson<{ labels: Label[] }>(request)).labels);
+  await findDream(env, id);
+  const hasFeeling = labels.some(({ kind }) => kind === "feeling");
+  await env.TEXT_DB.batch([
+    ...(hasFeeling
+      ? [
+          env.TEXT_DB.prepare(
+            "DELETE FROM dream_labels WHERE dream_id = ? AND label_id IN (SELECT id FROM labels WHERE kind = 'feeling')",
+          ).bind(id),
+        ]
+      : []),
+    ...addLabels(env, id, labels),
+    removeUnusedLabels(env),
+  ]);
+  return json({ saved: true });
+}
+
+export async function editDream(request: Request, env: Env, id: string): Promise<Response> {
+  const edit = await readJson<DreamEdit>(request);
+  if (typeof edit.title !== "string" || typeof edit.transcript !== "string" || edit.transcript.length > MAX_TRANSCRIPT) {
+    throw new HttpError(400, "These changes can’t be saved.");
+  }
+  const labels = readLabels(edit.labels);
+  await findDream(env, id);
+  await env.TEXT_DB.batch([
+    // An edited dream counts as finished, so the AI doesn't change it any more.
+    // The exception is a dream without a text: that can still get one from its recording.
+    env.TEXT_DB.prepare(
+      `UPDATE dreams SET title = NULLIF(?1, ''),
+         transcript = CASE WHEN ?2 = '' AND transcript IS NULL THEN NULL ELSE ?2 END,
+         status = CASE WHEN ?2 = '' AND transcript IS NULL THEN status ELSE 'tagged' END,
+         error = CASE WHEN ?2 = '' AND transcript IS NULL THEN error ELSE NULL END
+       WHERE id = ?3 AND status != 'uploading'`,
+    ).bind(edit.title.trim().slice(0, MAX_TITLE), edit.transcript.trim(), id),
+    env.TEXT_DB.prepare("DELETE FROM dream_labels WHERE dream_id = ?").bind(id),
+    ...addLabels(env, id, labels),
+    removeUnusedLabels(env),
+  ]);
+  return json(toDream(await findDream(env, id)));
+}
+
+export async function deleteDream(env: Env, id: string): Promise<Response> {
+  // The audio goes first: if anything fails, the dream is still listed and can be deleted again.
+  await env.RECORDINGS_DB.prepare("DELETE FROM recording_parts WHERE dream_id = ?").bind(id).run();
+  await env.TEXT_DB.batch([
+    env.TEXT_DB.prepare("DELETE FROM dreams WHERE id = ?").bind(id), // its label links go with it
+    removeUnusedLabels(env),
+  ]);
+  return json({ deleted: true });
 }
 
 // ---- Reading ----
 
 export async function listDreams(env: Env, url: URL): Promise<Response> {
   const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
+  const conditions = ["status != 'uploading'", "recorded_at < ?"];
+  const values: unknown[] = [before];
+
+  const kind = url.searchParams.get("kind");
+  const name = url.searchParams.get("name");
+  if (kind && name) {
+    conditions.push(
+      "dream.id IN (SELECT dream_id FROM dream_labels JOIN labels ON labels.id = label_id WHERE kind = ? AND name = ?)",
+    );
+    values.push(kind, name);
+  }
+  // Every word has to appear somewhere: in the title, the text or the tags.
+  // SQLite only ignores case for plain Latin letters, so a word like "über" is also tried as "Über".
+  for (const word of (url.searchParams.get("q") ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8)) {
+    conditions.push(`(INSTR(${SEARCH_TEXT}, LOWER(?)) OR INSTR(${SEARCH_TEXT}, LOWER(?)))`);
+    const lower = word.toLocaleLowerCase();
+    const [first = ""] = lower;
+    values.push(lower, first.toLocaleUpperCase() + lower.slice(first.length));
+  }
+
   const { results } = await env.TEXT_DB.prepare(
-    "SELECT * FROM dreams WHERE status != 'uploading' AND recorded_at < ? ORDER BY recorded_at DESC LIMIT ?",
+    `SELECT * FROM (${SELECT_DREAM}) AS dream WHERE ${conditions.join(" AND ")} ORDER BY recorded_at DESC LIMIT ?`,
   )
-    .bind(before, DREAMS_PER_PAGE + 1)
+    .bind(...values, DREAMS_PER_PAGE + 1)
     .all<DreamRow>();
   return json({
     dreams: results.slice(0, DREAMS_PER_PAGE).map(toDream),
     more: results.length > DREAMS_PER_PAGE,
   });
 }
+
+export const listLabels = async (env: Env): Promise<Response> => json({ labels: await allLabels(env) });
 
 export async function readPart(env: Env, id: string, part: number): Promise<Response> {
   const data = await env.RECORDINGS_DB.prepare("SELECT data FROM recording_parts WHERE dream_id = ? AND part = ?")
@@ -111,89 +211,37 @@ export async function readPart(env: Env, id: string, part: number): Promise<Resp
   });
 }
 
-function toDream(row: DreamRow): Dream {
-  const age = Date.now() - row.status_at;
+export function toDream(row: DreamRow): Dream {
   return {
     id: row.id,
     recordedAt: row.recorded_at,
     durationMs: row.duration_ms,
     status: row.status,
+    title: row.title,
     transcript: row.transcript,
+    labels: JSON.parse(row.labels),
     error: row.error,
     audioType: row.audio_type,
     audioBytes: row.audio_bytes,
     audioParts: partCount(row.audio_bytes),
-    retry:
-      (row.status === "saved" && age > MINUTE) ||
-      (row.status === "transcribing" && age > STALE_AFTER) ||
-      (row.status === "failed" && age > 10 * MINUTE && row.attempts < MAX_AUTOMATIC_ATTEMPTS),
+    retry: canContinue(row),
   };
 }
 
-async function findDream(env: Env, id: string): Promise<DreamRow> {
-  const row = await env.TEXT_DB.prepare("SELECT * FROM dreams WHERE id = ?").bind(id).first<DreamRow>();
+/** Whether a dream stopped halfway and should be picked up again. */
+function canContinue(row: DreamRow): boolean {
+  const age = Date.now() - row.status_at;
+  if (row.status === "transcribing" || row.status === "tagging") return age > STALE_AFTER;
+  const unfinished = row.status === "saved" || row.status === "failed" || (row.status === "transcribed" && !!row.transcript);
+  return unfinished && age > (row.error ? 10 : 1) * MINUTE && row.attempts < MAX_AUTOMATIC_ATTEMPTS;
+}
+
+export async function findDream(env: Env, id: string): Promise<DreamRow> {
+  const row = await env.TEXT_DB.prepare(`${SELECT_DREAM} WHERE dreams.id = ?`).bind(id).first<DreamRow>();
   if (!row) throw new HttpError(404, "This dream isn’t there.");
   return row;
 }
 
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-// ---- Transcribing ----
-
-export async function transcribeNow(env: Env, ctx: ExecutionContext, id: string): Promise<Response> {
-  await findDream(env, id);
-  const work = transcribe(env, id);
-  ctx.waitUntil(work); // carries on for a while if the app is closed
-  await work;
-  return json(toDream(await findDream(env, id)));
-}
-
-async function transcribe(env: Env, id: string): Promise<void> {
-  const now = Date.now();
-  // Claim the dream first, so two requests never transcribe it at the same time.
-  const claimed = await env.TEXT_DB.prepare(
-    `UPDATE dreams SET status = 'transcribing', status_at = ?1, error = NULL, attempts = attempts + 1
-     WHERE id = ?2 AND (status IN ('saved', 'failed')
-       OR (status = 'transcribed' AND transcript = '')
-       OR (status = 'transcribing' AND status_at < ?3))
-     RETURNING audio_bytes`,
-  )
-    .bind(now, id, now - STALE_AFTER)
-    .first<{ audio_bytes: number }>();
-  if (!claimed) return;
-
-  try {
-    const { results } = await env.RECORDINGS_DB.prepare(
-      "SELECT data FROM recording_parts WHERE dream_id = ? AND part < ? ORDER BY part",
-    )
-      .bind(id, partCount(claimed.audio_bytes))
-      .all<{ data: string }>();
-    const output = await env.AI.run(TRANSCRIPTION_MODEL, {
-      audio: results.map((row) => row.data).join(""),
-      // Stops one misheard phrase from repeating through the rest of the text.
-      condition_on_previous_text: false,
-    });
-    await env.TEXT_DB.prepare(
-      "UPDATE dreams SET status = 'transcribed', status_at = ?, transcript = ?, language = ? WHERE id = ?",
-    )
-      .bind(Date.now(), output.text.trim(), output.transcription_info?.language ?? null, id)
-      .run();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error("Transcription failed", message);
-    // Running out of the daily allowance isn't the recording's fault, so it doesn't count as an attempt.
-    const outOfCredit = /3036|daily free allocation/i.test(message);
-    await env.TEXT_DB.prepare(
-      "UPDATE dreams SET status = 'failed', status_at = ?, error = ?, attempts = attempts - ? WHERE id = ?",
-    )
-      .bind(
-        Date.now(),
-        outOfCredit ? "Today’s free transcription is used up. It starts again at midnight UTC." : message.slice(0, 200),
-        outOfCredit ? 1 : 0,
-        id,
-      )
-      .run();
-  }
 }

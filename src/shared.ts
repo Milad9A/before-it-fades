@@ -1,22 +1,39 @@
-// Types and limits that the app and the server share.
+// Types, limits and choices that the app and the server share.
 
 /** Raw audio bytes per part. A multiple of 3, so the base64 parts join up without padding. */
 export const PART_BYTES = 900_000;
 
-export type DreamStatus = "uploading" | "saved" | "transcribing" | "transcribed" | "failed";
+/** saved → transcribing → transcribed → tagging → tagged. A failed transcription ends in "failed". */
+export type DreamStatus = "uploading" | "saved" | "transcribing" | "transcribed" | "tagging" | "tagged" | "failed";
+
+export const LABEL_KINDS = ["person", "place", "feeling", "theme", "object", "event"] as const;
+export type LabelKind = (typeof LABEL_KINDS)[number];
+
+export interface Label {
+  kind: LabelKind;
+  name: string;
+}
 
 export interface Dream {
   id: string;
   recordedAt: number;
   durationMs: number;
   status: DreamStatus;
+  title: string | null;
   transcript: string | null;
+  labels: Label[];
   error: string | null;
   audioType: string;
   audioBytes: number;
   audioParts: number;
-  /** The server suggests that the app asks for the transcript again. */
+  /** The server suggests that the app asks it to carry on with this dream. */
   retry: boolean;
+}
+
+export interface DreamEdit {
+  title: string;
+  transcript: string;
+  labels: Label[];
 }
 
 export interface RecordingInfo {
@@ -26,4 +43,23 @@ export interface RecordingInfo {
   audioBytes: number;
 }
 
+export const FEELINGS = ["Happy", "Calm", "Excited", "Scared", "Anxious", "Sad", "Angry", "Confused"];
+export const WEIRD_THEMES = [
+  "Recurring", "Flying", "Falling", "Being chased", "Being late", "Getting lost", "Can’t move", "Shapeshifting",
+];
+
+export const MAX_TITLE = 100;
+export const MAX_LABEL = 40;
+export const MAX_LABELS = 40;
+export const MAX_TRANSCRIPT = 100_000;
+
 export const partCount = (bytes: number) => Math.ceil(bytes / PART_BYTES);
+
+/** "  my   mother " → "My mother", so the same name always looks the same. */
+export function tidyLabel(name: string): string {
+  const tidy = name.replace(/\s+/g, " ").trim();
+  const [first = ""] = tidy;
+  return (first.toLocaleUpperCase() + tidy.slice(first.length)).slice(0, MAX_LABEL).trim();
+}
+
+export const labelKey = ({ kind, name }: Label) => `${kind}:${name.toLocaleLowerCase()}`;

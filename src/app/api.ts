@@ -1,5 +1,5 @@
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import type { Dream, RecordingInfo } from "../shared";
+import type { Dream, DreamEdit, Label, RecordingInfo } from "../shared";
 
 export class ApiError extends Error {
   /** Status 0 means the server couldn't be reached. */
@@ -37,11 +37,37 @@ export async function login(): Promise<void> {
 export const logout = () => post("logout");
 export const checkSession = () => call("GET", "session");
 
-export async function listDreams(before?: number): Promise<{ dreams: Dream[]; more: boolean }> {
-  return (await call("GET", `dreams${before ? `?before=${before}` : ""}`)).json();
+export interface Search {
+  words?: string;
+  label?: Label;
 }
 
-export const transcribe = (id: string): Promise<Dream> => post(`dreams/${id}/transcribe`);
+export async function listDreams(search: Search = {}, before?: number): Promise<{ dreams: Dream[]; more: boolean }> {
+  const query = new URLSearchParams();
+  if (search.words) query.set("q", search.words);
+  if (search.label) {
+    query.set("kind", search.label.kind);
+    query.set("name", search.label.name);
+  }
+  if (before) query.set("before", `${before}`);
+  return (await call("GET", `dreams?${query}`)).json();
+}
+
+export async function listLabels(): Promise<Label[]> {
+  return (await (await call("GET", "labels")).json()).labels;
+}
+
+/** Asks the server to carry on with a dream: its text, or its title and tags. */
+export const processDream = (id: string): Promise<Dream> => post(`dreams/${id}/process`);
+
+export const saveAnswers = (id: string, labels: Label[]) =>
+  call("PUT", `dreams/${id}/answers`, JSON.stringify({ labels }));
+
+export async function editDream(id: string, edit: DreamEdit): Promise<Dream> {
+  return (await call("PATCH", `dreams/${id}`, JSON.stringify(edit))).json();
+}
+
+export const deleteDream = (id: string) => call("DELETE", `dreams/${id}`);
 
 export async function startUpload(id: string, info: RecordingInfo): Promise<{ saved: boolean }> {
   return (await call("PUT", `dreams/${id}`, JSON.stringify(info))).json();

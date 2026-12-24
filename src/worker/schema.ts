@@ -16,6 +16,18 @@ const TEXT_MIGRATIONS = [
       audio_type TEXT NOT NULL, audio_bytes INTEGER NOT NULL)`,
     `CREATE INDEX dreams_by_date ON dreams (recorded_at DESC)`,
   ],
+  [
+    `ALTER TABLE dreams ADD COLUMN title TEXT`,
+    // From here on, attempts are counted per step. Dreams that already have a text get their tags next.
+    `UPDATE dreams SET attempts = 0 WHERE status = 'transcribed'`,
+    `CREATE TABLE labels (
+      id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, UNIQUE (kind, name))`,
+    `CREATE TABLE dream_labels (
+      dream_id TEXT NOT NULL REFERENCES dreams (id) ON DELETE CASCADE,
+      label_id INTEGER NOT NULL REFERENCES labels (id) ON DELETE CASCADE,
+      PRIMARY KEY (dream_id, label_id))`,
+    `CREATE INDEX dream_labels_by_label ON dream_labels (label_id)`,
+  ],
 ];
 
 const RECORDINGS_MIGRATIONS = [

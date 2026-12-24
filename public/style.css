@@ -44,10 +44,15 @@ summary::-webkit-details-marker { display: none; }
 summary::after { content: "›"; margin-left: 0.5rem; font-size: 1.3rem; line-height: 1; transition: rotate 0.15s; }
 details[open] summary::after { rotate: 90deg; }
 form { display: grid; gap: 0.75rem; padding-top: 0.5rem; }
-input {
+h2 { font-size: 1rem; font-weight: 600; color: var(--text-dim); margin-bottom: 0.6rem; }
+
+input, textarea {
   width: 100%; min-height: 3.25rem; padding: 0 1rem; font: inherit; color: var(--text);
-  background: var(--night-raised); border: 1px solid var(--line); border-radius: 1rem;
+  background: var(--night-raised); border: 1px solid var(--line); border-radius: 1rem; appearance: none;
 }
+textarea { padding: 0.8rem 1rem; line-height: 1.55; resize: vertical; field-sizing: content; min-height: 12rem; }
+::-webkit-search-cancel-button { opacity: 0.4; }
+::placeholder { color: var(--text-dim); opacity: 0.8; }
 
 /* Capture */
 #capture {
@@ -76,14 +81,57 @@ input {
   .recording #record { animation: none; }
 }
 
+/* Chips */
+.chips { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.chip {
+  min-height: 3.25rem; padding: 0 1.15rem; border: 1px solid var(--line); border-radius: 1.65rem;
+  background: var(--night-raised); font-size: 1.1rem;
+}
+.chip.small { min-height: 2.4rem; padding: 0 0.85rem; border-radius: 1.2rem; font-size: 0.92rem; color: var(--text-dim); }
+.chip[aria-pressed="true"] { background: var(--ember); border-color: var(--ember); color: #f0dcc6; }
+
+/* Quick questions */
+#prompts { padding-bottom: calc(env(safe-area-inset-bottom) + 7.5rem); }
+#prompts section { margin-top: 1.75rem; }
+#prompts h2 { font-size: 1.25rem; color: var(--text); margin-bottom: 0.75rem; }
+#prompts-done {
+  position: fixed; inset: auto 0 0; padding: 1.5rem 1.25rem calc(env(safe-area-inset-bottom) + 1rem);
+  background: linear-gradient(transparent, var(--night) 30%);
+}
+#prompts-done button { display: block; max-width: 31.5rem; min-height: 4rem; margin: 0 auto; font-size: 1.15rem; }
+
 /* Journal */
-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+#filters {
+  display: flex; gap: 0.5rem; margin: 0.75rem -1.25rem 0.5rem; padding: 0 1.25rem;
+  overflow-x: auto; scrollbar-width: none;
+}
+#filters .chip { flex: none; }
 #dreams { list-style: none; padding: 0; }
 .dream { padding: 1.25rem 0; border-top: 1px solid var(--line); }
-.when { font-size: 0.85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; margin-bottom: 0.35rem; }
-.transcript { font: 1.12rem/1.6 ui-serif, "New York", Georgia, serif; white-space: pre-wrap; overflow-wrap: anywhere; }
-.actions { display: flex; gap: 0.6rem; margin-top: 0.9rem; }
-audio { width: 100%; margin-top: 0.9rem; }
+.dream .chips { gap: 0.4rem; margin-top: 0.75rem; }
+.open { display: block; width: 100%; padding: 0; text-align: start; }
+.open span { display: block; }
+.when { font-size: 0.85rem; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.headline { font: 600 1.25rem/1.35 ui-serif, "New York", Georgia, serif; margin: 0.15rem 0 0.25rem; }
+.open .snippet {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-dim);
+}
+
+/* One dream, and settings */
+#dream h1 { font: 600 1.7rem/1.25 ui-serif, "New York", Georgia, serif; margin: 0.3rem 0 1rem; }
+#dream section { margin-top: 1.5rem; }
+#dream .note { margin-top: 1.5rem; }
+#dream > .primary { margin: 2rem 0 0.75rem; }
+.transcript { font: 1.12rem/1.65 ui-serif, "New York", Georgia, serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 2rem; }
+.danger { background: var(--ember); border-color: var(--ember); color: #f0dcc6; }
+audio { width: 100%; margin-top: 1.75rem; }
+.field { display: grid; gap: 0.5rem; margin-top: 1.25rem; font-weight: 600; color: var(--text-dim); }
+.field > * { font-weight: 400; }
+.add { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+.add .quiet { flex: none; min-height: 3.25rem; }
+#settings { display: grid; gap: 1.25rem; align-content: start; }
 
 /* Navigation */
 #nav {

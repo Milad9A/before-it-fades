@@ -1,5 +1,6 @@
 import { partCount, PART_BYTES } from "../shared";
-import { ApiError, finishUpload, startUpload, uploadPart } from "./api";
+import { finishedAnswers, removeAnswers } from "./answers";
+import { ApiError, finishUpload, saveAnswers, startUpload, uploadPart } from "./api";
 import { recordingLock, type FinishedRecording } from "./recorder";
 import * as store from "./store";
 
@@ -37,6 +38,18 @@ export function sync(): Promise<SyncProblem | undefined> {
         await upload(recording, recording.audio);
         onlyInMemory.delete(recording.id);
         await store.removeRecording(recording.id).catch(() => {});
+      }, problem);
+    }
+
+    const stillHere = new Set((await listWaiting()).map(({ id }) => id));
+    for (const [id, labels] of finishedAnswers()) {
+      if (stillHere.has(id)) continue; // the recording goes first
+      problem = await attempt(async () => {
+        await saveAnswers(id, labels).catch((error) => {
+          // The dream has been deleted, so its answers can go as well.
+          if (!(error instanceof ApiError && error.status === 404)) throw error;
+        });
+        removeAnswers(id);
       }, problem);
     }
     return problem;
