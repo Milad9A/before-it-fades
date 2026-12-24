@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "target": "es2024", "lib": ["es2024"], "module": "esnext", "moduleResolution": "bundler",
+    "types": [], "strict": true, "noUncheckedIndexedAccess": true, "noEmit": true, "skipLibCheck": true
+  },
+  "include": [".", "../shared.ts", "../../worker-configuration.d.ts", "../../test/worker.ts"]
+}

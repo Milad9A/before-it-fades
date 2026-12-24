@@ -1,0 +1,10 @@
+{
+  "name": "before-it-fades-test",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "../dist", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    { "binding": "TEXT_DB", "database_name": "text", "database_id": "text" },
+    { "binding": "RECORDINGS_DB", "database_name": "recordings", "database_id": "recordings" }
+  ]
+}

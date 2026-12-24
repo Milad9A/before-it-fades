@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Before It Fades</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#08070a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Before It Fades">
+    <meta name="robots" content="noindex">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/icon-192.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <main id="login" hidden>
+      <h1>Before It Fades</h1>
+      <p id="install-hint" class="note" hidden>
+        First add this to your Home Screen: tap Share, then Add to Home Screen. Open it from there and log in.
+      </p>
+      <button id="login-button" class="primary" type="button">Log in with Face ID</button>
+      <details>
+        <summary>First time here</summary>
+        <form id="register-form">
+          <label for="setup-code">Setup code</label>
+          <input id="setup-code" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+          <button class="primary" type="submit">Create passkey</button>
+        </form>
+      </details>
+      <p id="login-status" class="status" role="status"></p>
+    </main>
+
+    <main id="capture" hidden>
+      <button id="record" type="button" aria-label="Record">
+        <span class="mark" aria-hidden="true"></span>
+      </button>
+      <p id="capture-title" class="title">Tap and talk</p>
+      <p id="capture-status" class="status" role="status"></p>
+      <button id="capture-action" class="secondary" type="button" hidden></button>
+    </main>
+
+    <main id="journal" hidden>
+      <header>
+        <h1>Dreams</h1>
+        <button id="logout" class="quiet" type="button">Log out</button>
+      </header>
+      <p id="journal-status" class="status" role="status"></p>
+      <ol id="dreams"></ol>
+      <button id="older" class="secondary" type="button" hidden>Show older dreams</button>
+    </main>
+
+    <nav id="nav" hidden>
+      <button type="button" data-view="capture">Record</button>
+      <button type="button" data-view="journal">Dreams</button>
+    </nav>
+  </body>
+</html>

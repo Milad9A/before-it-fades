@@ -1,0 +1,19 @@
+{
+  "name": "before-it-fades",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "wrangler types && tsc -p src/worker && tsc -p src/app",
+    "test": "npm run check && npm run build && node test/e2e.mjs"
+  },
+  "dependencies": {
+    "@simplewebauthn/browser": "14.2.0",
+    "@simplewebauthn/server": "14.2.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2",
+    "wrangler": "4.177.0"
+  }
+}

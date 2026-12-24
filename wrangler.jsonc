@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The passkey is tied to <name>.<account subdomain>.workers.dev.
+  // Changing the name after the first login locks you out until you register again.
+  "name": "before-it-fades",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  "build": { "command": "node build.mjs", "watch_dir": "src/app" },
+  "assets": { "directory": "dist", "run_worker_first": ["/api/*"] },
+  "ai": { "binding": "AI" },
+  // Wrangler finds these databases by name, and refuses to deploy if one exists outside the EU.
+  "d1_databases": [
+    { "binding": "TEXT_DB", "database_name": "before-it-fades-text", "jurisdiction": "eu" },
+    { "binding": "RECORDINGS_DB", "database_name": "before-it-fades-recordings", "jurisdiction": "eu" }
+  ],
+  "observability": { "enabled": true }
+}
