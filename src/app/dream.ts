@@ -26,7 +26,7 @@ export function openDream(next: Dream): void {
 
 /** The server has news about this dream. Never touches a dream that is being edited. */
 export function updateOpenDream(next: Dream): void {
-  if (dream?.id !== next.id) return;
+  if (dream?.id !== next.id || JSON.stringify(dream) === JSON.stringify(next)) return;
   dream = next;
   if (currentView() === "dream" && !editing) render();
 }
@@ -48,7 +48,9 @@ status.setAttribute("role", "status");
 function render(): void {
   if (!dream) return;
   status.textContent = "";
+  const playing = player && !player.paused;
   $("dream").replaceChildren(...(editing ? renderEditor(dream) : renderReader(dream)));
+  if (playing && !editing) void player?.play().catch(() => {}); // moving the player on the page pauses it
 }
 
 // ---- Reading ----
@@ -89,7 +91,7 @@ function renderReader(dream: Dream): HTMLElement[] {
   if (player) parts.push(player);
   else if (hasRecording) actions.append(button("Listen", "quiet", (node) => void listen(dream, node)));
   const noWords = dream.status === "transcribed" && !dream.transcript;
-  if (dream.error || dream.status === "failed" || noWords) {
+  if (dream.error || dream.status === "failed" || (noWords && hasRecording)) {
     if (dream.error) parts.push(element("p", "note", `${dream.transcript ? "No title and tags" : "No text"} yet: ${dream.error}`));
     actions.append(button("Try again", "quiet", () => void carryOn(dream.id)));
   }
@@ -165,6 +167,7 @@ function renderEditor(dream: Dream): HTMLElement[] {
   title.value = dream.title ?? "";
   title.maxLength = MAX_TITLE;
   const text = document.createElement("textarea");
+  if (dream.transcript === null) text.placeholder = "The text appears here by itself. You can also type it.";
   text.value = dream.transcript ?? "";
   text.rows = 10;
 
@@ -185,10 +188,20 @@ function renderEditor(dream: Dream): HTMLElement[] {
     for (const { takeInput } of groups) takeInput();
     save.disabled = true;
     try {
-      const edit = { title: title.value, transcript: text.value, labels: [...labels.values()], vividness, lucid };
-      const saved = await api.editDream(dream.id, edit);
+      const before = new Set(dream.labels.map(labelKey));
+      const saved = await api.editDream(dream.id, {
+        ...(title.value.trim() !== (dream.title ?? "") && { title: title.value }),
+        ...(text.value.trim() !== (dream.transcript ?? "") && { transcript: text.value }),
+        ...(vividness !== dream.vividness && { vividness }),
+        ...(lucid !== dream.lucid && { lucid }),
+        addLabels: [...labels.values()].filter((label) => !before.has(labelKey(label))),
+        removeLabels: dream.labels.filter((label) => !labels.has(labelKey(label))),
+      });
       editing = false;
       replaceDream(dream.id, saved);
+      render();
+      // A text you typed yourself can get its title and tags right away.
+      if (saved.status === "transcribed" && saved.transcript) void carryOn(dream.id);
     } catch (error) {
       save.disabled = false;
       status.textContent = messageOf(error);

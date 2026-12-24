@@ -36,12 +36,21 @@ export interface Dream {
   retry: boolean;
 }
 
+/** Only what was changed, so that saving never undoes what the AI added in the meantime. */
 export interface DreamEdit {
-  title: string;
-  transcript: string;
-  labels: Label[];
-  vividness: number | null;
-  lucid: boolean;
+  title?: string;
+  transcript?: string;
+  vividness?: number | null;
+  lucid?: boolean;
+  addLabels?: Label[];
+  removeLabels?: Label[];
+}
+
+export interface Passkey {
+  id: string;
+  createdAt: number;
+  /** The one that this device is logged in with. */
+  current: boolean;
 }
 
 /** What was tapped right after recording. */

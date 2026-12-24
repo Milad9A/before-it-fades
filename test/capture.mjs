@@ -15,6 +15,7 @@ await withApp(8790, async ({ url, context, open }) => {
       ["GET", "session"], ["GET", "dreams"], ["GET", "labels"], ["PUT", `dreams/${id}`], ["PATCH", `dreams/${id}`],
       ["DELETE", `dreams/${id}`], ["PUT", `dreams/${id}/answers`], ["PUT", `dreams/${id}/star`],
       ["DELETE", `dreams/${id}/recording`], ["DELETE", "dreams"], ["GET", "settings"], ["PUT", "settings"],
+      ["GET", "passkeys"], ["DELETE", "passkeys/abc"],
       ["PUT", `dreams/${id}/parts/0`],
       ["GET", `dreams/${id}/parts/0`], ["POST", `dreams/${id}/complete`], ["POST", `dreams/${id}/process`],
     ]) {
@@ -95,9 +96,12 @@ await withApp(8790, async ({ url, context, open }) => {
     assert.deepEqual(names(dream), ["Anna", "Boat", "Flying", "Friend", "Scared", "The sea"]);
   });
 
-  await step("the recording plays back", async () => {
+  await step("the recording plays back, also when the page is redrawn", async () => {
     await tap(page, "Listen");
     await page.waitForFunction(() => document.querySelector("audio")?.currentTime > 0.3);
+    await tap(page, "☆ Star");
+    await page.getByRole("button", { name: "★ Starred" }).waitFor();
+    await page.waitForFunction(() => document.querySelector("audio")?.currentTime > 1.5);
   });
 
   await step("no signal: dream and answers wait on the phone, even after a restart", async () => {

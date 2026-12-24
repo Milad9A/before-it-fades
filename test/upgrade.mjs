@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { call, makeDataDir, names, seedVersion1, step, until, withServer } from "./harness.mjs";
 
-const [DREAM, SILENT, FAILED] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+const [DREAM, SILENT, FAILED, STUCK] = Array.from({ length: 4 }, () => crypto.randomUUID());
 const AUDIO = Buffer.from("not really audio, but it has to survive");
 const audioBytes = AUDIO.length;
 const recordedAt = Date.now() - 5 * 3_600_000;
@@ -12,6 +12,7 @@ seedVersion1(data, [
   { id: DREAM, recordedAt, status: "transcribed", transcript: "A pig made me fly. I ate it.", audioBytes, audio: AUDIO },
   { id: SILENT, recordedAt: recordedAt + 1, status: "transcribed", transcript: "", audioBytes },
   { id: FAILED, recordedAt: recordedAt + 2, status: "failed", transcript: null, error: "3040: Capacity", audioBytes },
+  { id: STUCK, recordedAt: recordedAt + 3, status: "transcribing", transcript: null, audioBytes, audio: AUDIO },
 ]);
 
 await withServer(8791, data, async (url) => {
@@ -20,8 +21,8 @@ await withServer(8791, data, async (url) => {
   await step("the login and every dream are still there", async () => {
     // Several requests at once, because the app sends them that way and all of them find the old tables.
     const lists = await Promise.all([list(), list(), list()]);
-    for (const dreams of lists) assert.deepEqual(dreams.map(({ id }) => id), [FAILED, SILENT, DREAM]);
-    const [, silent, old] = lists[0];
+    for (const dreams of lists) assert.deepEqual(dreams.map(({ id }) => id), [STUCK, FAILED, SILENT, DREAM]);
+    const [, , silent, old] = lists[0];
     assert.equal(old.transcript, "A pig made me fly. I ate it.");
     assert.equal(old.recordedAt, recordedAt);
     assert.deepEqual([old.title, old.labels, old.retry], [null, [], true]);
@@ -42,5 +43,27 @@ await withServer(8791, data, async (url) => {
     assert.equal(old.title, "Over the Sea");
     assert.equal(old.transcript, "A pig made me fly. I ate it.");
     assert.deepEqual(names(old), ["Anna", "Boat", "Flying", "Happy", "The sea"]);
+  });
+
+  await step("a dream that was cut off too often can be tried by hand", async () => {
+    const [stuck] = await list();
+    assert.deepEqual([stuck.status, stuck.error, stuck.retry], ["failed", "The AI was cut off several times.", false]);
+    await call(url, "POST", `dreams/${STUCK}/process`); // the stand-in AI fails the first time
+    const { body } = await call(url, "POST", `dreams/${STUCK}/process`);
+    assert.deepEqual([body.status, body.title], ["tagged", "Over the Sea"]);
+    assert.match(body.transcript, new RegExp(`${audioBytes} bytes`));
+  });
+
+  await step("a text typed by hand gets a title and tags too", async () => {
+    const typed = await call(url, "PATCH", `dreams/${FAILED}`, { transcript: " Typed by hand. " });
+    assert.deepEqual([typed.body.status, typed.body.transcript], ["transcribed", "Typed by hand."]);
+    const { body } = await call(url, "POST", `dreams/${FAILED}/process`);
+    assert.deepEqual([body.status, body.title, body.transcript], ["tagged", "Over the Sea", "Typed by hand."]);
+  });
+
+  await step("the app from before this version can't overwrite anything", async () => {
+    const edit = { title: "", transcript: "", labels: [] };
+    assert.equal((await call(url, "PATCH", `dreams/${DREAM}`, edit)).status, 409);
+    assert.equal((await list()).at(-1).transcript, "A pig made me fly. I ate it.");
   });
 });

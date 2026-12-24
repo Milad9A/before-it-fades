@@ -54,10 +54,11 @@ export async function until(what, check, timeout = 10_000) {
 
 export const names = (dream) => dream.labels.map(({ name }) => name).sort();
 
+export const OLD_PASSKEY = "b2xkLXBhc3NrZXk";
 const TOKEN = "a-session-from-the-first-version";
 
-/** Fills a new database the way the first version of the app left it, with a login. */
-export function seedVersion1(data, dreams) {
+/** Fills a new database the way the first version of the app left it, with a passkey and a login. */
+export function seedVersion1(data, dreams = []) {
   const execute = (database, ...extra) =>
     execFileSync("npx", [
       "wrangler", "d1", "execute", database, "--local", "--yes", "-c", "test/wrangler.jsonc", "--persist-to", data, ...extra,
@@ -67,12 +68,15 @@ export function seedVersion1(data, dreams) {
   execute("text", "--file", join("test", "version-1-text.sql"));
   execute("recordings", "--file", join("test", "version-1-recordings.sql"));
   execute("text", "--command", [
+    `INSERT INTO credentials VALUES ('${OLD_PASSKEY}', 'unused', 0, '[]', ${Date.now() - 86_400_000});`,
     `INSERT INTO sessions VALUES ('${hash}', ${Date.now() + 90 * 86_400_000});`,
     ...dreams.map(({ id, recordedAt, status, transcript, error = null, audioBytes }) =>
       `INSERT INTO dreams VALUES ('${id}', ${recordedAt}, 10000, '${status}', ${recordedAt}, ${text(transcript)}, 'en',
         ${text(error)}, 5, 'audio/mp4', ${audioBytes});`),
   ].join(" "));
-  execute("recordings", "--command", dreams.filter(({ audio }) => audio).map(({ id, audio }) =>
+  const recorded = dreams.filter(({ audio }) => audio);
+  if (recorded.length === 0) return;
+  execute("recordings", "--command", recorded.map(({ id, audio }) =>
     `INSERT INTO recording_parts VALUES ('${id}', 0, '${audio.toString("base64")}');`).join(" "));
 }
 

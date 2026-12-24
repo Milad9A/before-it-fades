@@ -4,8 +4,8 @@ import worker from "../src/worker/index";
 const calls = { whisper: 0, gemma: 0 };
 
 const AI = {
-  async run(model: string, input: { audio: string; messages: { content: string }[] }) {
-    // The first call to each model goes wrong, so the tests cover a failure and the retry after it.
+  async run(model: string, input: { audio: string; response_format?: object }) {
+    // The first dream goes wrong in each step, so the tests cover a failure and the retry after it.
     if (model.includes("whisper")) {
       const bytes = atob(input.audio).length;
       if (++calls.whisper === 1) throw new Error("3040: Capacity temporarily exceeded, please try again.");
@@ -20,7 +20,9 @@ const AI = {
       objects: ["Boat", 7],
       events: "none",
     };
-    const content = ++calls.gemma === 1 ? "Sorry, I can’t do that." : "```json\n" + JSON.stringify(answer) + "\n```";
+    // Later on, the model first refuses the schema, and then accepts it.
+    if (++calls.gemma <= 4 && input.response_format) throw new Error("5025: This model doesn't support JSON Schema.");
+    const content = calls.gemma === 2 ? "Sorry, I can’t do that." : "```json\n" + JSON.stringify(answer) + "\n```";
     return { choices: [{ message: { role: "assistant", content } }] };
   },
 };

@@ -1,5 +1,5 @@
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import type { Answers, Dream, DreamEdit, Label, RecordingInfo, StorageInfo } from "../shared";
+import type { Answers, Dream, DreamEdit, Label, Passkey, RecordingInfo, StorageInfo } from "../shared";
 
 export class ApiError extends Error {
   /** Status 0 means the server couldn't be reached. */
@@ -84,6 +84,14 @@ export async function readStorage(): Promise<StorageInfo> {
 
 export async function setKeepRecordings(keepRecordings: boolean): Promise<StorageInfo> {
   return (await call("PUT", "settings", JSON.stringify({ keepRecordings }))).json();
+}
+
+export async function listPasskeys(): Promise<Passkey[]> {
+  return (await (await call("GET", "passkeys")).json()).passkeys;
+}
+
+export async function removePasskey(id: string): Promise<Passkey[]> {
+  return (await (await call("DELETE", `passkeys/${id}`)).json()).passkeys;
 }
 
 export async function startUpload(id: string, info: RecordingInfo): Promise<{ saved: boolean }> {

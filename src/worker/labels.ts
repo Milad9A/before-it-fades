@@ -23,6 +23,13 @@ export function addLabels(env: Env, id: string, labels: Label[], status?: DreamS
   ]);
 }
 
+export const removeLabels = (env: Env, id: string, labels: Label[]): D1PreparedStatement[] =>
+  labels.map(({ kind, name }) =>
+    env.TEXT_DB.prepare(
+      "DELETE FROM dream_labels WHERE dream_id = ? AND label_id IN (SELECT id FROM labels WHERE kind = ? AND name = ?)",
+    ).bind(id, kind, name),
+  );
+
 export const removeUnusedLabels = (env: Env) =>
   env.TEXT_DB.prepare("DELETE FROM labels WHERE id NOT IN (SELECT label_id FROM dream_labels)");
 

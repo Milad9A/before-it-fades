@@ -14,7 +14,9 @@ let words = "";
 let filter: Label | undefined;
 let request = 0;
 let poll: number | undefined;
-const asked = new Set<string>(); // dreams this visit already asked the server to carry on with
+/** When this phone last asked the server to carry on with a dream. */
+const asked = new Map<string, number>();
+const ASK_AGAIN_MS = 60_000;
 
 const searchInput = $<HTMLInputElement>("search");
 
@@ -70,7 +72,10 @@ export async function refreshJournal(): Promise<void> {
     $("journal-status").textContent = dreams.length ? "" : words || filter ? "Nothing found." : waiting.length ? "" : "No dreams yet.";
   } catch (error) {
     if (number !== request) return;
-    if (error instanceof api.ApiError && error.status === 401) return show("login");
+    if (error instanceof api.ApiError && error.status === 401) {
+      if (currentView() === "journal") show("login"); // never in the middle of an edit
+      return;
+    }
     $("journal-status").textContent = `${messageOf(error)} Showing what’s on this phone.`;
   }
   render();
@@ -78,8 +83,10 @@ export async function refreshJournal(): Promise<void> {
   void refreshLabels();
 
   if (dreams.some(isWorking) && !document.hidden) poll = window.setTimeout(pollJournal, POLL_MS);
-  for (const { id } of dreams.filter((dream) => dream.retry && !asked.has(dream.id))) await carryOn(id);
+  for (const { id } of dreams.filter(shouldAsk)) await carryOn(id);
 }
+
+const shouldAsk = ({ id, retry }: Dream) => retry && Date.now() - (asked.get(id) ?? 0) > ASK_AGAIN_MS;
 
 function pollJournal(): void {
   if (currentView() === "journal" || currentView() === "dream") void refreshJournal();
@@ -87,7 +94,7 @@ function pollJournal(): void {
 
 /** Asks the server for whatever is still missing: the text, or the title and tags. */
 export async function carryOn(id: string): Promise<void> {
-  asked.add(id);
+  asked.set(id, Date.now());
   const dream = dreams.find((dream) => dream.id === id);
   if (!dream) return;
   replaceDream(id, { ...dream, status: dream.transcript ? "tagging" : "transcribing", error: null, retry: false });
@@ -132,14 +139,23 @@ $("older").addEventListener("click", async () => {
   }
 });
 
+let drawnFilters = "";
+let drawnList = "";
+
+// The lists are only redrawn when something changed. Otherwise a tap could land on a button that was just replaced.
+
 function renderFilters(): void {
+  const labels = knownLabels().slice(0, 15);
+  const state = JSON.stringify([filter, labels]);
+  if (state === drawnFilters) return;
+  drawnFilters = state;
   if (filter) {
     const active = button(`${filter.name}  ✕`, "chip small", () => filterBy(undefined));
     active.setAttribute("aria-label", `Stop filtering by ${filter.name}`);
     active.setAttribute("aria-pressed", "true");
     $("filters").replaceChildren(active);
   } else {
-    $("filters").replaceChildren(...knownLabels().slice(0, 15).map(chipFor));
+    $("filters").replaceChildren(...labels.map(chipFor));
   }
 }
 
@@ -148,6 +164,9 @@ function renderFilters(): void {
 function render(): void {
   renderFilters();
   const searching = words !== "" || filter !== undefined;
+  const state = JSON.stringify([searching, waiting, dreams]);
+  if (state === drawnList) return;
+  drawnList = state;
   $("dreams").replaceChildren(...(searching ? [] : waiting.map(renderWaiting)), ...dreams.map(renderDream));
 }
 

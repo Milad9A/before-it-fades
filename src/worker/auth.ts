@@ -6,6 +6,7 @@ import {
   type AuthenticationResponseJSON,
   type RegistrationResponseJSON,
 } from "@simplewebauthn/server";
+import type { Passkey } from "../shared";
 import { HttpError, json, readJson } from "./http";
 import { APP_NAME, MIN_SETUP_CODE_LENGTH, SESSION_DAYS } from "./settings";
 
@@ -78,7 +79,7 @@ export async function registerVerify(request: Request, env: Env, url: URL): Prom
   if (!result.verified) return reject();
 
   const { credential } = result.registrationInfo;
-  const session = await newSession();
+  const session = await newSession(credential.id);
   try {
     // One transaction: the code can only be used once, even if two requests arrive together.
     await env.TEXT_DB.batch([
@@ -127,7 +128,7 @@ export async function loginVerify(request: Request, env: Env, url: URL): Promise
   }).catch(reject);
   if (!result.verified) return reject();
 
-  const session = await newSession();
+  const session = await newSession(saved.id);
   await env.TEXT_DB.batch([
     env.TEXT_DB.prepare("UPDATE credentials SET counter = ? WHERE id = ?").bind(
       result.authenticationInfo.newCounter,
@@ -171,15 +172,16 @@ async function useChallenge(env: Env, challenge: string, purpose: Purpose): Prom
 const sessionCookie = (token: string, days: number) =>
   `${COOKIE}=${token}; Path=/; Max-Age=${days * 86_400}; Secure; HttpOnly; SameSite=Strict`;
 
-async function newSession() {
+async function newSession(credentialId: string) {
   const token = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
   const hash = base64url.encode(await sha256(token));
   return {
     cookie: sessionCookie(token, SESSION_DAYS),
     insert: (env: Env) =>
-      env.TEXT_DB.prepare("INSERT INTO sessions (token_hash, expires_at) VALUES (?, ?)").bind(
+      env.TEXT_DB.prepare("INSERT INTO sessions (token_hash, expires_at, credential_id) VALUES (?, ?, ?)").bind(
         hash,
         Date.now() + SESSION_DAYS * DAY,
+        credentialId,
       ),
   };
 }
@@ -216,4 +218,36 @@ export async function logout(request: Request, env: Env): Promise<Response> {
       .run();
   }
   return json({ loggedIn: false }, { headers: { "set-cookie": sessionCookie("", 0) } });
+}
+
+// ---- Passkeys ----
+
+async function findPasskeys(request: Request, env: Env): Promise<Passkey[]> {
+  const { results } = await env.TEXT_DB.prepare(
+    "SELECT id, created_at AS createdAt FROM credentials ORDER BY created_at",
+  ).all<Omit<Passkey, "current">>();
+  const current = await env.TEXT_DB.prepare("SELECT credential_id FROM sessions WHERE token_hash = ?")
+    .bind(base64url.encode(await sha256(readToken(request) ?? "")))
+    .first<string>("credential_id");
+  return results.map((passkey) => ({ ...passkey, current: passkey.id === current || results.length === 1 }));
+}
+
+export async function listPasskeys(request: Request, env: Env): Promise<Response> {
+  return json({ passkeys: await findPasskeys(request, env) });
+}
+
+/** Removes another device's passkey and logs it out. The one in use can't be removed, so you can't lock yourself out. */
+export async function removePasskey(request: Request, env: Env, id: string): Promise<Response> {
+  const passkeys = await findPasskeys(request, env);
+  if (!passkeys.some((passkey) => passkey.current)) {
+    throw new HttpError(409, "Please log out and in again first, so the app knows which passkey is yours.");
+  }
+  if (passkeys.find((passkey) => passkey.id === id)?.current) {
+    throw new HttpError(409, "You’re logged in with this passkey, so it can’t be removed.");
+  }
+  await env.TEXT_DB.batch([
+    env.TEXT_DB.prepare("DELETE FROM sessions WHERE credential_id = ? OR credential_id IS NULL").bind(id),
+    env.TEXT_DB.prepare("DELETE FROM credentials WHERE id = ?").bind(id),
+  ]);
+  return listPasskeys(request, env);
 }

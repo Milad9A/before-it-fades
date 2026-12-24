@@ -9,8 +9,9 @@ const shots = process.env.SCREENSHOTS;
 let passkeys = [];
 
 /** Runs the test with a server and a browser that is like a phone. `open` opens the app in a new page. */
-export async function withApp(port, test) {
+export async function withApp(port, test, prepare = () => {}) {
   const data = await makeDataDir();
+  prepare(data);
   await withServer(port, data, async (url, addToLog) => {
     const browser = await chromium.launch({
       args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],

@@ -89,7 +89,7 @@ export async function syncAndReport(justRecorded = false): Promise<void> {
   // Phones don't always say when the connection is back, so keep trying while the app is open.
   clearTimeout(retryTimer);
   if (problem && problem !== "login") retryTimer = window.setTimeout(syncIfIdle, RETRY_MS);
-  if (currentView() === "journal") void refreshJournal();
+  if (currentView() === "journal" || currentView() === "dream") void refreshJournal();
   if (recording || starting) return;
   if (waiting.length === 0) $("prompts-status").textContent = "Your dream is saved.";
   if (!problem && waiting.length === 0) return report(justRecorded ? "Saved" : "Tap and talk");

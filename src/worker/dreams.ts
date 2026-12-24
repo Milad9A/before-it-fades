@@ -12,7 +12,7 @@ import {
 } from "../shared";
 import { processDream } from "./ai";
 import { HttpError, json, readJson } from "./http";
-import { addLabels, allLabels, readLabels, removeUnusedLabels } from "./labels";
+import { addLabels, allLabels, readLabels, removeLabels, removeUnusedLabels } from "./labels";
 import { deleteRecordings, keepsRecordings, makeRoom, storedSize } from "./recordings";
 import { DREAMS_PER_PAGE, MAX_PARTS } from "./settings";
 
@@ -140,31 +140,40 @@ export async function saveAnswers(request: Request, env: Env, id: string): Promi
 
 export async function editDream(request: Request, env: Env, id: string): Promise<Response> {
   const edit = await readJson<DreamEdit>(request);
-  if (typeof edit.title !== "string" || typeof edit.transcript !== "string" || edit.transcript.length > MAX_TRANSCRIPT) {
+  // An earlier version sent every field, which could undo what the AI had added in the meantime.
+  if ("labels" in edit) throw new HttpError(409, "The app was just updated. Please close it and open it again.");
+  const { title, transcript, vividness, lucid } = edit;
+  if (
+    !(title === undefined || typeof title === "string") ||
+    !(transcript === undefined || (typeof transcript === "string" && transcript.length <= MAX_TRANSCRIPT)) ||
+    !(vividness === undefined || vividness === null || (isCount(vividness) && vividness >= 1 && vividness <= MAX_VIVIDNESS)) ||
+    !(lucid === undefined || typeof lucid === "boolean")
+  ) {
     throw new HttpError(400, "These changes can’t be saved.");
   }
-  const labels = readLabels(edit.labels);
-  const dream = await findDream(env, id);
-  // Undefined means that the app didn't mention it, so it stays as it is.
-  const { vividness = dream.vividness, lucid = dream.lucid === 1 } = edit;
-  if (vividness !== null && !(isCount(vividness) && vividness >= 1 && vividness <= MAX_VIVIDNESS)) {
-    throw new HttpError(400, "This vividness can’t be saved.");
+  const added = readLabels(edit.addLabels ?? []);
+  const removed = readLabels(edit.removeLabels ?? []);
+  if ((await findDream(env, id)).status === "uploading") throw new HttpError(409, "This dream is still being uploaded.");
+
+  // ?1 is the dream, ?2 the new value.
+  const update = (sql: string, ...values: unknown[]) =>
+    env.TEXT_DB.prepare(`UPDATE dreams SET ${sql} WHERE id = ?1`).bind(id, ...values);
+  const statements = [...removeLabels(env, id, removed), ...addLabels(env, id, added), removeUnusedLabels(env)];
+  if (title !== undefined) statements.push(update("title = NULLIF(?2, '')", title.trim().slice(0, MAX_TITLE)));
+  if (vividness !== undefined) statements.push(update("vividness = ?2", vividness));
+  if (lucid !== undefined) statements.push(update("lucid = ?2", lucid ? 1 : 0));
+  if (transcript !== undefined) {
+    // Your own text replaces the one that Whisper may still be writing. The title and tags can still follow.
+    statements.push(
+      update(
+        `transcript = ?2, error = NULL, attempts = 0, status_at = ?3,
+         status = CASE WHEN ?2 != '' AND status IN ('tagging', 'tagged') THEN status ELSE 'transcribed' END`,
+        transcript.trim(),
+        Date.now(),
+      ),
+    );
   }
-  await env.TEXT_DB.batch([
-    // An edited dream counts as finished, so the AI doesn't change it any more.
-    // The exception is a dream without a text: that can still get one from its recording.
-    env.TEXT_DB.prepare(
-      `UPDATE dreams SET title = NULLIF(?1, ''),
-         transcript = CASE WHEN ?2 = '' AND transcript IS NULL THEN NULL ELSE ?2 END,
-         status = CASE WHEN ?2 = '' AND transcript IS NULL THEN status ELSE 'tagged' END,
-         error = CASE WHEN ?2 = '' AND transcript IS NULL THEN error ELSE NULL END,
-         vividness = ?4, lucid = ?5
-       WHERE id = ?3 AND status != 'uploading'`,
-    ).bind(edit.title.trim().slice(0, MAX_TITLE), edit.transcript.trim(), id, vividness, lucid ? 1 : 0),
-    env.TEXT_DB.prepare("DELETE FROM dream_labels WHERE dream_id = ?").bind(id),
-    ...addLabels(env, id, labels),
-    removeUnusedLabels(env),
-  ]);
+  await env.TEXT_DB.batch(statements);
   return json(toDream(await findDream(env, id)));
 }
 
@@ -251,15 +260,17 @@ export async function readPart(env: Env, id: string, part: number): Promise<Resp
 }
 
 export function toDream(row: DreamRow): Dream {
+  // Cut off too often, for example because the recording is too long for the free plan. Trying by hand is still possible.
+  const gaveUp = isCutOff(row) && row.attempts >= MAX_AUTOMATIC_ATTEMPTS;
   return {
     id: row.id,
     recordedAt: row.recorded_at,
     durationMs: row.duration_ms,
-    status: row.status,
+    status: !gaveUp ? row.status : row.status === "tagging" ? "transcribed" : "failed",
     title: row.title,
     transcript: row.transcript,
     labels: JSON.parse(row.labels),
-    error: row.error,
+    error: gaveUp ? "The AI was cut off several times." : row.error,
     audioType: row.audio_type,
     audioBytes: row.audio_bytes,
     audioParts: row.audio === "deleted" ? 0 : partCount(row.audio_bytes),
@@ -270,10 +281,13 @@ export function toDream(row: DreamRow): Dream {
   };
 }
 
+const isCutOff = ({ status, status_at }: DreamRow) =>
+  (status === "transcribing" || status === "tagging") && Date.now() - status_at > STALE_AFTER;
+
 /** Whether a dream stopped halfway and should be picked up again. */
 function canContinue(row: DreamRow): boolean {
+  if (isCutOff(row)) return row.attempts < MAX_AUTOMATIC_ATTEMPTS;
   const age = Date.now() - row.status_at;
-  if (row.status === "transcribing" || row.status === "tagging") return age > STALE_AFTER;
   const unfinished = row.status === "saved" || row.status === "failed" || (row.status === "transcribed" && !!row.transcript);
   return unfinished && age > (row.error ? 10 : 1) * MINUTE && row.attempts < MAX_AUTOMATIC_ATTEMPTS;
 }

@@ -28,7 +28,7 @@ async function transcribe(env: Env, id: string): Promise<void> {
   const claimed = await env.TEXT_DB.prepare(
     `UPDATE dreams SET status = 'transcribing', status_at = ?1, error = NULL, attempts = attempts + 1
      WHERE id = ?2 AND (status IN ('saved', 'failed')
-       OR (status = 'transcribed' AND transcript = '')
+       OR (status = 'transcribed' AND transcript = '' AND audio != 'deleted')
        OR (status = 'transcribing' AND status_at < ?3))
      RETURNING audio_bytes`,
   )
@@ -88,11 +88,13 @@ async function tag(env: Env, id: string): Promise<void> {
   }
 }
 
+const isOutOfCredit = (error: unknown) => /3036|daily free allocation/i.test(String(error));
+
 async function stepBack(env: Env, id: string, from: string, to: string, error: unknown): Promise<void> {
   const message = error instanceof Error ? error.message : String(error);
   console.error(`Error while ${from}`, message);
   // Running out of the daily allowance isn't the dream's fault, so it doesn't count as an attempt.
-  const outOfCredit = /3036|daily free allocation/i.test(message);
+  const outOfCredit = isOutOfCredit(error);
   await env.TEXT_DB.prepare(
     "UPDATE dreams SET status = ?, status_at = ?, error = ?, attempts = attempts - ? WHERE id = ? AND status = ?",
   )
@@ -142,17 +144,29 @@ async function suggest(env: Env, transcript: string): Promise<{ title: string; l
     }).filter(Boolean),
   ].join("\n");
 
-  const output = await env.AI.run(TAGGING_MODEL, {
-    messages: [
-      { role: "system", content: instructions },
-      { role: "user", content: transcript.slice(0, 20_000) },
-    ],
-    response_format: { type: "json_schema", json_schema: { name: "dream", schema: RESPONSE_SCHEMA } },
-    chat_template_kwargs: { enable_thinking: false },
-    max_completion_tokens: 600,
-    temperature: 0.3,
-  });
-  return readSuggestion(output.choices[0]?.message.content);
+  const ask = async (withSchema: boolean) => {
+    const output = await env.AI.run(TAGGING_MODEL, {
+      messages: [
+        { role: "system", content: instructions },
+        { role: "user", content: transcript.slice(0, 20_000) },
+      ],
+      ...(withSchema && {
+        response_format: { type: "json_schema", json_schema: { name: "dream", schema: RESPONSE_SCHEMA } },
+      }),
+      chat_template_kwargs: { enable_thinking: false },
+      max_completion_tokens: 600,
+      temperature: 0.3,
+    });
+    return readSuggestion(output.choices[0]?.message.content);
+  };
+  try {
+    return await ask(true);
+  } catch (error) {
+    if (isOutOfCredit(error)) throw error;
+    // Cloudflare's list of models with JSON mode doesn't include this one. The instructions ask for JSON as well.
+    console.warn("Tagging with a schema failed, trying without", error);
+    return ask(false);
+  }
 }
 
 /** The model usually follows the schema, but that isn't guaranteed, so nothing here is trusted. */

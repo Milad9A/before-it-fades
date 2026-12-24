@@ -60,6 +60,8 @@ async function handleLoggedIn(
   if (route === "GET /api/dreams") return dreams.listDreams(env, url);
   if (route === "DELETE /api/dreams") return dreams.deleteEverything(env);
   if (route === "GET /api/labels") return dreams.listLabels(env);
+  if (route === "GET /api/passkeys") return auth.listPasskeys(request, env);
+  if (route.startsWith("DELETE /api/passkeys/")) return auth.removePasskey(request, env, url.pathname.slice(14));
   if (route === "GET /api/settings") return readStorage(env);
   if (route === "PUT /api/settings") return saveSettings(request, env);
 

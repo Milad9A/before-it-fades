@@ -36,6 +36,7 @@ const TEXT_MIGRATIONS = [
     `ALTER TABLE dreams ADD COLUMN audio TEXT NOT NULL DEFAULT 'kept'`,
     `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   ],
+  [`ALTER TABLE sessions ADD COLUMN credential_id TEXT`], // unknown for logins from before
 ];
 
 const RECORDINGS_MIGRATIONS = [

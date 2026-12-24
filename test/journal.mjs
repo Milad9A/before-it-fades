@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { api, listDreams, recordFor, register, shot, stored, tap, withApp } from "./browser.mjs";
-import { names, step, until } from "./harness.mjs";
+import { call, names, OLD_PASSKEY, seedVersion1, step, until } from "./harness.mjs";
 
-await withApp(8792, async ({ data, open }) => {
+const test = async ({ url, data, open }) => {
   const page = await open();
   const partStatus = (id) => page.evaluate((id) => fetch(`/api/dreams/${id}/parts/0`).then((r) => r.status), id);
 
@@ -25,6 +25,61 @@ await withApp(8792, async ({ data, open }) => {
       for (const { id } of unfinished) await api(page, "POST", `dreams/${id}/process`);
       return unfinished.length === 0;
     });
+  });
+
+  /** Changes what the server says about the newest dream. */
+  const pretend = (changes) =>
+    page.route("**/api/dreams?*", async (route) => {
+      const body = await (await route.fetch()).json();
+      Object.assign(body.dreams[0], changes);
+      await route.fulfill({ json: body });
+    });
+  const stopPretending = () => page.unroute("**/api/dreams?*");
+
+  await step("an edit doesn't undo what arrived in the meantime", async () => {
+    const [before] = await listDreams(page);
+    await pretend({ status: "transcribing", title: null, transcript: null, labels: [] });
+    await tap(page, "Dreams");
+    await page.getByText("Writing it down…").click();
+    await page.evaluate(() => (document.querySelector("#dream h1").dataset.mark = "yes"));
+    await page.waitForTimeout(4500);
+    assert.equal(await page.locator("#dream h1[data-mark]").count(), 1, "the page isn't redrawn while nothing changes");
+    await tap(page, "Edit");
+    await page.getByLabel("Title").fill("My own title");
+    await tap(page, "Sad");
+    await stopPretending();
+    await tap(page, "Save");
+    await page.getByRole("heading", { name: "My own title" }).waitFor();
+    const [after] = await listDreams(page);
+    assert.equal(after.transcript, before.transcript);
+    assert.deepEqual([after.title, names(after)], ["My own title", [...names(before), "Sad"].sort()]);
+    await tap(page, "Edit");
+    await tap(page, "Sad");
+    await tap(page, "Save");
+    await until("it's removed again", async () => !names((await listDreams(page))[0]).includes("Sad"));
+    await tap(page, "‹ Dreams");
+  });
+
+  await step("the app carries on with an unfinished dream, but not more than once a minute", async () => {
+    let asked = 0;
+    await page.route("**/process", (route) => (asked++, route.fulfill({ status: 500, body: "{}" })));
+    await pretend({ status: "transcribed", retry: true });
+    const lookAgain = async () => {
+      await tap(page, "Record");
+      await tap(page, "Dreams");
+      await page.waitForTimeout(400);
+      return asked;
+    };
+    assert.deepEqual([await lookAgain(), await lookAgain()], [1, 1]);
+    await page.evaluate(() => {
+      const now = Date.now;
+      Date.now = () => now() + 61_000;
+    });
+    assert.equal(await lookAgain(), 2);
+    await page.unroute("**/process");
+    await stopPretending();
+    await page.reload();
+    await page.locator("#capture-title", { hasText: "Tap and talk" }).waitFor();
   });
 
   await step("everything about a dream can be edited, and the AI leaves it alone afterwards", async () => {
@@ -134,6 +189,22 @@ await withApp(8792, async ({ data, open }) => {
     assert.equal((await api(page, "GET", "settings")).body.recordings, 1, "existing recordings stay");
   });
 
+  await step("another device's passkey can be removed, and is logged out", async () => {
+    assert.equal((await call(url, "GET", "session")).status, 200);
+    const [other, mine] = (await api(page, "GET", "passkeys")).body.passkeys;
+    assert.deepEqual([other.id, other.current, mine.current], [OLD_PASSKEY, false, true]);
+    assert.equal((await api(page, "DELETE", `passkeys/${mine.id}`)).status, 409, "you can't lock yourself out");
+    // This login is from before the app remembered which passkey was used.
+    assert.equal((await call(url, "DELETE", `passkeys/${mine.id}`)).status, 409);
+    assert.equal(await page.locator("#passkeys li").count(), 2);
+    await tap(page, "Remove");
+    await tap(page, "Tap again to remove");
+    await until("it's gone", async () => (await page.locator("#passkeys li").count()) === 1);
+    await shot(page, "passkeys");
+    assert.equal((await call(url, "GET", "session")).status, 401);
+    assert.equal((await api(page, "GET", "session")).status, 200);
+  });
+
   await step("deleting everything also clears what is still waiting on the phone", async () => {
     await tap(page, "‹ Dreams");
     await tap(page, "Record");
@@ -153,4 +224,6 @@ await withApp(8792, async ({ data, open }) => {
     await page.getByText("No dreams yet.").waitFor();
     assert.equal(await page.locator(".dream").count(), 0);
   });
-});
+};
+
+await withApp(8792, test, seedVersion1);
