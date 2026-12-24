@@ -1,6 +1,7 @@
 import * as api from "./api";
 import { isBusy, syncAndReport, syncIfIdle } from "./capture";
 import { $ } from "./dom";
+import "./patterns";
 import "./settings";
 import { currentView, isKnown, setKnown, show } from "./views";
 
@@ -26,7 +27,7 @@ let outdated = false;
 /** Loads a new version, but never while a dream could be lost or something is being filled in. */
 function reloadIfOutdated(): void {
   const view = currentView();
-  if (outdated && !isBusy() && (view === "capture" || view === "journal")) location.reload();
+  if (outdated && !isBusy() && (view === "capture" || view === "journal" || view === "patterns")) location.reload();
 }
 
 function wakeUp(): void {

@@ -59,6 +59,42 @@ export interface Answers {
   lucid: boolean;
 }
 
+/** A dream as the patterns need it. */
+export interface PatternDream {
+  id: string;
+  recordedAt: number;
+  title: string | null;
+  hasText: boolean;
+  lucid: boolean;
+  vividness: number | null;
+  labels: Label[];
+}
+
+export interface Recap {
+  /** For example "2026-12", in the phone's time zone. */
+  month: string;
+  text: string;
+  /** Empty if the AI didn't name one. */
+  strangestId: string;
+  why: string;
+  /** How many dreams it is about. */
+  dreams: number;
+  /** Written after the month was over. */
+  complete: boolean;
+}
+
+/** What the server sends for the patterns: every label once, and per dream only the labels' numbers. */
+export interface PatternData {
+  /** When the very first dream was recorded, which can be earlier than the dreams below. */
+  firstAt: number | null;
+  dreams: (Omit<PatternDream, "labels"> & { labels: number[] })[];
+  labels: (Label & { id: number })[];
+  recaps: Recap[];
+}
+
+/** A recap needs a few dreams to be about something. */
+export const MIN_RECAP_DREAMS = 3;
+
 export interface StorageInfo {
   dreams: number;
   recordings: number;

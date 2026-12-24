@@ -198,7 +198,7 @@ export async function deleteRecording(env: Env, id: string): Promise<Response> {
 
 export async function deleteEverything(env: Env): Promise<Response> {
   await env.RECORDINGS_DB.prepare("DELETE FROM recording_parts").run();
-  await env.TEXT_DB.batch([env.TEXT_DB.prepare("DELETE FROM dreams"), env.TEXT_DB.prepare("DELETE FROM labels")]);
+  await env.TEXT_DB.batch(["dreams", "labels", "recaps"].map((table) => env.TEXT_DB.prepare(`DELETE FROM ${table}`)));
   return json({ deleted: true });
 }
 
@@ -206,6 +206,10 @@ export async function deleteDream(env: Env, id: string): Promise<Response> {
   // The audio goes first: if anything fails, the dream is still listed and can be deleted again.
   await env.RECORDINGS_DB.prepare("DELETE FROM recording_parts WHERE dream_id = ?").bind(id).run();
   await env.TEXT_DB.batch([
+    // A recap could still tell the story of a deleted dream, so it goes too. It can be written again.
+    env.TEXT_DB.prepare(
+      "DELETE FROM recaps WHERE EXISTS (SELECT 1 FROM dreams WHERE id = ? AND recorded_at >= from_at AND recorded_at < to_at)",
+    ).bind(id),
     env.TEXT_DB.prepare("DELETE FROM dreams WHERE id = ?").bind(id), // its label links go with it
     removeUnusedLabels(env),
   ]);
@@ -246,6 +250,8 @@ export async function listDreams(env: Env, url: URL): Promise<Response> {
     more: results.length > DREAMS_PER_PAGE,
   });
 }
+
+export const readDream = async (env: Env, id: string): Promise<Response> => json(toDream(await findDream(env, id)));
 
 export const listLabels = async (env: Env): Promise<Response> => json({ labels: await allLabels(env) });
 

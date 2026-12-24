@@ -2,6 +2,7 @@ import { MAX_VIVIDNESS, type Dream, type LabelKind, type Passkey, type StorageIn
 import * as api from "./api";
 import { $, button, confirmTap, element, formatDate, formatSize, messageOf } from "./dom";
 import { clearJournal } from "./journal";
+import { clearPatterns } from "./patterns";
 import { eraseEverything, listWaiting } from "./sync";
 import { onShow, setKnown, show } from "./views";
 import { Zip } from "./zip";
@@ -60,6 +61,7 @@ deleteButton.onclick = () =>
     try {
       await eraseEverything();
       clearJournal();
+      clearPatterns();
       status.textContent = "Everything is deleted.";
       resetExport();
       await changeStorage(api.readStorage);
@@ -174,8 +176,11 @@ async function buildExport(progress: (text: string) => void): Promise<{ file: Fi
     texts.push(readable(dream));
   }
   const now = new Date();
+  const { recaps } = await api.readPatterns(now.getTime());
+  texts.push(...recaps.map(({ month, text }) => `Recap of ${month}\n\n${text}`));
+  const everything = { exportedAt: now.toISOString(), dreams: entries, recaps };
   await zip.add("dreams.txt", new Blob([texts.join("\n\n———\n\n")]), now);
-  await zip.add("dreams.json", new Blob([JSON.stringify({ exportedAt: now.toISOString(), dreams: entries }, null, 2)]), now);
+  await zip.add("dreams.json", new Blob([JSON.stringify(everything, null, 2)]), now);
 
   const file = new File([zip.finish()], `before-it-fades-${isoDay(now)}.zip`, { type: "application/zip" });
   const notes = [`${dreams.length} ${dreams.length === 1 ? "dream" : "dreams"}, ${formatSize(file.size)}.`];

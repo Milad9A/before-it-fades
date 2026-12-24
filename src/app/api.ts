@@ -1,5 +1,5 @@
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import type { Answers, Dream, DreamEdit, Label, Passkey, RecordingInfo, StorageInfo } from "../shared";
+import type { Answers, Dream, DreamEdit, Label, Passkey, PatternData, Recap, RecordingInfo, StorageInfo } from "../shared";
 
 export class ApiError extends Error {
   /** Status 0 means the server couldn't be reached. */
@@ -52,6 +52,17 @@ export async function listDreams(search: Search = {}, before?: number): Promise<
   if (before) query.set("before", `${before}`);
   return (await call("GET", `dreams?${query}`)).json();
 }
+
+export async function readDream(id: string): Promise<Dream> {
+  return (await call("GET", `dreams/${id}`)).json();
+}
+
+export async function readPatterns(since: number): Promise<PatternData> {
+  return (await call("GET", `patterns?since=${since}`)).json();
+}
+
+export const writeRecap = (month: string, from: number, to: number): Promise<Recap> =>
+  post(`recaps/${month}`, { from, to });
 
 export async function listLabels(): Promise<Label[]> {
   return (await (await call("GET", "labels")).json()).labels;

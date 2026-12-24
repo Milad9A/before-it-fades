@@ -2,6 +2,7 @@ import { processNow } from "./ai";
 import * as auth from "./auth";
 import * as dreams from "./dreams";
 import { HttpError, json } from "./http";
+import { readPatterns, writeRecap } from "./patterns";
 import { readStorage, saveSettings } from "./recordings";
 import { ensureSchema } from "./schema";
 
@@ -62,12 +63,16 @@ async function handleLoggedIn(
   if (route === "GET /api/labels") return dreams.listLabels(env);
   if (route === "GET /api/passkeys") return auth.listPasskeys(request, env);
   if (route.startsWith("DELETE /api/passkeys/")) return auth.removePasskey(request, env, url.pathname.slice(14));
+  if (route === "GET /api/patterns") return readPatterns(env, url);
+  const [, month] = route.match(/^POST \/api\/recaps\/(\d{4}-\d{2})$/) ?? [];
+  if (month) return writeRecap(request, env, month);
   if (route === "GET /api/settings") return readStorage(env);
   if (route === "PUT /api/settings") return saveSettings(request, env);
 
   const [, id, action, part] = url.pathname.match(DREAM_PATH) ?? [];
   if (id) {
     if (request.method === "PUT" && !action) return dreams.startUpload(request, env, id);
+    if (request.method === "GET" && !action) return dreams.readDream(env, id);
     if (request.method === "PATCH" && !action) return dreams.editDream(request, env, id);
     if (request.method === "DELETE" && !action) return dreams.deleteDream(env, id);
     if (request.method === "PUT" && action === "answers") return dreams.saveAnswers(request, env, id);

@@ -36,10 +36,13 @@ export function headline(dream: Dream): string {
 export const chipFor = (label: Label) => button(label.name, `chip small ${label.kind}`, () => filterBy(label));
 
 export function filterBy(label: Label | undefined): void {
+  // Coming from another page, an old search would hide most of what this should show.
+  if (currentView() !== "journal") words = searchInput.value = "";
   filter = label;
   dreams = [];
   render();
   show("journal");
+  scrollTo(0, 0);
 }
 
 /** Shows a changed dream, or removes a deleted one, without waiting for the server. */
@@ -93,9 +96,8 @@ function pollJournal(): void {
 }
 
 /** Asks the server for whatever is still missing: the text, or the title and tags. */
-export async function carryOn(id: string): Promise<void> {
+export async function carryOn(id: string, dream = dreams.find((dream) => dream.id === id)): Promise<void> {
   asked.set(id, Date.now());
-  const dream = dreams.find((dream) => dream.id === id);
   if (!dream) return;
   replaceDream(id, { ...dream, status: dream.transcript ? "tagging" : "transcribing", error: null, retry: false });
   try {

@@ -149,6 +149,40 @@ progress { width: 100%; height: 0.5rem; border: 0; border-radius: 0.25rem; overf
 .switch::after { content: "Off"; color: var(--text-dim); }
 .switch[aria-checked="true"]::after { content: "On"; color: var(--glow); font-weight: 600; }
 
+/* Patterns. One hue, and the brighter the more. */
+#patterns h1 { margin-bottom: 0.5rem; }
+#patterns-status:empty { display: none; }
+#patterns section { margin-top: 2.25rem; }
+#patterns h3 { margin: 1.5rem 0 0.25rem; font-size: 0.95rem; font-weight: 600; color: var(--text-dim); }
+#patterns section > .note { margin-top: 0.6rem; font-size: 0.92rem; }
+.card { padding: 1.1rem; border: 1px solid var(--line); border-radius: 1.4rem; }
+#patterns .card { margin-top: 1rem; }
+.card header { margin-bottom: 0.25rem; }
+.card header h2 { margin: 0; }
+.card header div { display: flex; gap: 0.4rem; }
+.card .quiet { min-width: 2.75rem; }
+.card > .quiet { margin-top: 1rem; }
+.calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 0.75rem; }
+.calendar > * {
+  display: grid; place-items: center; min-height: 2.5rem; padding: 0; border-radius: 0.6rem;
+  font-size: 0.9rem; color: var(--text-dim); font-variant-numeric: tabular-nums;
+}
+.calendar .weekday { min-height: 1.5rem; font-size: 0.75rem; }
+.calendar .lit { background: var(--ember); color: #f0dcc6; font-weight: 600; }
+.recap { margin-top: 1rem; font: 1.08rem/1.6 ui-serif, "New York", Georgia, serif; }
+.strangest { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.insight {
+  display: block; width: 100%; margin-top: 0.6rem; padding: 0.9rem 1.1rem; border-radius: 1.1rem;
+  background: var(--night-raised); text-align: start;
+}
+.row { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem 1rem; width: 100%; min-height: 3.25rem; padding: 0.5rem 0; text-align: start; }
+.count { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.strip { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
+.strip span { height: 0.7rem; border-radius: 3px; background: var(--night-raised); }
+.strip .level-1 { background: var(--ember); }
+.strip .level-2 { background: #ad6040; }
+.strip .level-3 { background: #e0a077; }
+
 /* Navigation */
 #nav {
   position: fixed; inset: auto 0 0; display: flex; justify-content: center; gap: 0.5rem;

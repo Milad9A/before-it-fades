@@ -1,9 +1,9 @@
 # Before It Fades
 
 Tap once after waking and talk: a dream journal for the iPhone Home Screen. The idea and the
-roadmap are in [the blueprint](Dream_app_blueprint_web_app.pdf). This is step 2, the first version:
-passkey login, recording, quick questions, automatic text, title and tags, a journal to search and
-edit, and an export of everything.
+roadmap are in [the blueprint](Dream_app_blueprint_web_app.pdf). So far it has steps 2 and 4: passkey
+login, recording, quick questions, automatic text, title and tags, a journal to search and edit, an
+export of everything, and patterns with a monthly recap. Step 3, letting friends in, comes later.
 
 ## How it works
 
@@ -25,6 +25,12 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
   the oldest ones are deleted. Starred recordings, and ones whose text isn't there yet, are never
   deleted automatically, and texts always stay (`src/worker/recordings.ts`). With "Keep recordings"
   turned off in Settings, each new recording is deleted once its text is ready.
+- **Patterns.** The server sends every dream's date and tags, and the phone does the counting
+  (`src/app/insights.ts`), because it knows the time zone. A connection is only shown when it is
+  unlikely to be chance, and the bar goes up with the number of things that are compared.
+- **Monthly recap.** Gemma writes it from the texts of the month (`src/worker/patterns.ts`): by itself
+  the first time you look at a month that is over, or when you ask. Deleting a dream also deletes the
+  recap of its month, which can then be written again.
 - **Export.** The phone builds a zip with every recording, `dreams.txt` to read and `dreams.json`
   for other apps. Nothing extra is stored on the server.
 - **Login.** A passkey, created once with the `SETUP_CODE` secret from the Cloudflare dashboard.
@@ -37,7 +43,8 @@ to the address, so renaming the Worker or the account's workers.dev subdomain me
 
 ## Checking changes
 
-`npm ci && npm test` checks the types and runs four scripts side by side, with a stand-in for Workers
-AI: `capture` and `journal` use the whole app in a browser, `storage` checks which recordings are
-deleted, and `upgrade` opens a database of the first version in the current one.
+`npm ci && npm test` checks the types and runs six scripts side by side, with a stand-in for Workers
+AI: `capture`, `journal` and `patterns` use the whole app in a browser, `insights` checks the counting,
+`storage` checks which recordings are deleted, and `upgrade` opens a database of the first version in
+the current one.
 The browser scripts need Playwright with Chromium installed on the machine.

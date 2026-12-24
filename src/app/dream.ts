@@ -3,7 +3,7 @@ import { knownLabels } from "./answers";
 import * as api from "./api";
 import { $, button, confirmTap, element, formatDate, formatDuration, formatSize, messageOf, toggleChip } from "./dom";
 import { carryOn, chipFor, headline, replaceDream } from "./journal";
-import { currentView, show } from "./views";
+import { currentView, show, type View } from "./views";
 
 const GROUPS: { heading: string; kinds: LabelKind[]; add: string }[] = [
   { heading: "People", kinds: ["person"], add: "Add a person" },
@@ -14,10 +14,12 @@ const GROUPS: { heading: string; kinds: LabelKind[]; add: string }[] = [
 
 let dream: Dream | undefined;
 let editing = false;
+let cameFrom: View = "journal";
 let player: HTMLAudioElement | undefined;
 
-export function openDream(next: Dream): void {
+export function openDream(next: Dream, from: View = "journal"): void {
   dream = next;
+  cameFrom = from;
   editing = false;
   closePlayer();
   render();
@@ -39,7 +41,7 @@ function closePlayer(): void {
 function close(): void {
   dream = undefined;
   closePlayer();
-  show("journal");
+  show(cameFrom);
 }
 
 const status = element("p", "status");
@@ -72,7 +74,7 @@ function renderReader(dream: Dream): HTMLElement[] {
   });
   const parts = [
     element("header", "", "", [
-      button("‹ Dreams", "quiet", close),
+      button(cameFrom === "patterns" ? "‹ Patterns" : "‹ Dreams", "quiet", close),
       element("div", "", "", [star, button("Edit", "quiet", startEditing)]),
     ]),
     element("p", "when", details.join(" · ")),
@@ -93,7 +95,7 @@ function renderReader(dream: Dream): HTMLElement[] {
   const noWords = dream.status === "transcribed" && !dream.transcript;
   if (dream.error || dream.status === "failed" || (noWords && hasRecording)) {
     if (dream.error) parts.push(element("p", "note", `${dream.transcript ? "No title and tags" : "No text"} yet: ${dream.error}`));
-    actions.append(button("Try again", "quiet", () => void carryOn(dream.id)));
+    actions.append(button("Try again", "quiet", () => void carryOn(dream.id, dream)));
   }
   if (hasRecording && dream.transcript) {
     actions.append(

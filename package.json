@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "wrangler types && tsc -p src/worker && tsc -p src/app",
-    "test": "npm run check && npm run build && node --test test/capture.mjs test/journal.mjs test/storage.mjs test/upgrade.mjs"
+    "test": "npm run check && npm run build && node --test test/capture.mjs test/insights.mjs test/journal.mjs test/patterns.mjs test/storage.mjs test/upgrade.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "14.2.0",

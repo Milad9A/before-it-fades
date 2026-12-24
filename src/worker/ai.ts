@@ -88,7 +88,8 @@ async function tag(env: Env, id: string): Promise<void> {
   }
 }
 
-const isOutOfCredit = (error: unknown) => /3036|daily free allocation/i.test(String(error));
+export const OUT_OF_CREDIT = "Today’s free AI allowance is used up. It starts again at midnight UTC.";
+export const isOutOfCredit = (error: unknown) => /3036|daily free allocation/i.test(String(error));
 
 async function stepBack(env: Env, id: string, from: string, to: string, error: unknown): Promise<void> {
   const message = error instanceof Error ? error.message : String(error);
@@ -101,7 +102,7 @@ async function stepBack(env: Env, id: string, from: string, to: string, error: u
     .bind(
       to,
       Date.now(),
-      outOfCredit ? "Today’s free AI allowance is used up. It starts again at midnight UTC." : message.slice(0, 200),
+      outOfCredit ? OUT_OF_CREDIT : message.slice(0, 200),
       outOfCredit ? 1 : 0,
       id,
       from,
@@ -144,40 +145,53 @@ async function suggest(env: Env, transcript: string): Promise<{ title: string; l
     }).filter(Boolean),
   ].join("\n");
 
+  const question = { model: TAGGING_MODEL, instructions, message: transcript.slice(0, 20_000), schema: RESPONSE_SCHEMA } as const;
+  return askForJson(env, question, readSuggestion);
+}
+
+interface Question {
+  model: typeof TAGGING_MODEL;
+  instructions: string;
+  message: string;
+  schema: object;
+}
+
+/** Asks a model for a JSON object. It isn't guaranteed to follow the schema, so `read` has to check every field. */
+export async function askForJson<T>(env: Env, question: Question, read: (data: Record<string, unknown>) => T): Promise<T> {
+  const { model, instructions, message, schema } = question;
   const ask = async (withSchema: boolean) => {
-    const output = await env.AI.run(TAGGING_MODEL, {
+    const output = await env.AI.run(model, {
       messages: [
         { role: "system", content: instructions },
-        { role: "user", content: transcript.slice(0, 20_000) },
+        { role: "user", content: message },
       ],
       ...(withSchema && {
-        response_format: { type: "json_schema", json_schema: { name: "dream", schema: RESPONSE_SCHEMA } },
+        response_format: { type: "json_schema", json_schema: { name: "answer", schema: { ...schema } } },
       }),
       chat_template_kwargs: { enable_thinking: false },
       max_completion_tokens: 600,
       temperature: 0.3,
     });
-    return readSuggestion(output.choices[0]?.message.content);
+    const text = String(output.choices[0]?.message.content ?? "");
+    let data: Record<string, unknown>;
+    try {
+      data = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+    } catch {
+      throw new Error("The AI’s answer was unreadable.");
+    }
+    return read(data);
   };
   try {
     return await ask(true);
   } catch (error) {
     if (isOutOfCredit(error)) throw error;
     // Cloudflare's list of models with JSON mode doesn't include this one. The instructions ask for JSON as well.
-    console.warn("Tagging with a schema failed, trying without", error);
+    console.warn("Asking with a schema failed, trying without", error);
     return ask(false);
   }
 }
 
-/** The model usually follows the schema, but that isn't guaranteed, so nothing here is trusted. */
-function readSuggestion(content: unknown): { title: string; labels: Label[] } {
-  const text = String(content ?? "");
-  let data: Record<string, unknown>;
-  try {
-    data = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
-  } catch {
-    throw new Error("The AI’s answer for the title and tags was unreadable.");
-  }
+function readSuggestion(data: Record<string, unknown>): { title: string; labels: Label[] } {
   const title = typeof data.title === "string" ? data.title.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE) : "";
   if (!title) throw new Error("The AI didn’t suggest a title.");
 

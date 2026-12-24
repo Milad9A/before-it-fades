@@ -37,6 +37,11 @@ const TEXT_MIGRATIONS = [
     `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   ],
   [`ALTER TABLE sessions ADD COLUMN credential_id TEXT`], // unknown for logins from before
+  [
+    `CREATE TABLE recaps (
+      month TEXT PRIMARY KEY, from_at INTEGER NOT NULL, to_at INTEGER NOT NULL, created_at INTEGER NOT NULL,
+      dreams INTEGER NOT NULL, text TEXT NOT NULL, strangest_id TEXT NOT NULL, why TEXT NOT NULL)`,
+  ],
 ];
 
 const RECORDINGS_MIGRATIONS = [
