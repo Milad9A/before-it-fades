@@ -1,14 +1,15 @@
-/* Made for half-open eyes: near-black, dim ember tones, nothing bright. */
+/* Made for half-open eyes: near-black, dim blues, nothing bright. */
 :root {
   color-scheme: dark;
-  --night: #08070a;
-  --night-raised: #131015;
-  --line: #2a2226;
-  --ember: #7d3420;
-  --ember-dim: #35170f;
-  --glow: #d08a5c;
-  --text: #cbb9a2;
-  --text-dim: #93836f;
+  --night: #06080d;
+  --night-raised: #0f141e;
+  --line: #212b3b;
+  --accent: #254b87;
+  --accent-dim: #0f2140;
+  --on-accent: #dbe7f8;
+  --glow: #739fd8;
+  --text: #b3c1d6;
+  --text-dim: #7d8ba3;
   font: 17px/1.5 ui-rounded, -apple-system, system-ui, sans-serif;
 }
 
@@ -33,7 +34,7 @@ button:disabled { opacity: 0.5; }
 :focus-visible { outline: 2px solid var(--glow); outline-offset: 4px; }
 
 .primary, .secondary { width: 100%; min-height: 3.5rem; padding: 0.75rem 1.25rem; border-radius: 1.1rem; }
-.primary { background: var(--ember); color: #f0dcc6; font-weight: 600; }
+.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .secondary { border: 1px solid var(--line); }
 .quiet { min-height: 2.75rem; padding: 0 0.9rem; border: 1px solid var(--line); border-radius: 1.4rem; color: var(--text-dim); }
 
@@ -62,8 +63,8 @@ textarea { padding: 0.8rem 1rem; line-height: 1.55; resize: vertical; field-sizi
 #record {
   width: min(68vw, 19rem); aspect-ratio: 1; margin-bottom: 1.75rem; border-radius: 50%;
   display: grid; place-items: center;
-  background: radial-gradient(circle at 50% 42%, var(--ember), var(--ember-dim) 72%);
-  box-shadow: 0 0 0 1px #4a2115, 0 0 5rem -1rem #4a1d10;
+  background: radial-gradient(circle at 50% 42%, var(--accent), var(--accent-dim) 72%);
+  box-shadow: 0 0 0 1px #1b3866, 0 0 5rem -1rem #17335f;
 }
 #record:active { filter: brightness(0.85); }
 .mark { width: 26%; aspect-ratio: 1; border-radius: 50%; background: var(--glow); transition: border-radius 0.2s; }
@@ -75,7 +76,7 @@ textarea { padding: 0.8rem 1rem; line-height: 1.55; resize: vertical; field-sizi
 .recording #record { animation: breathe 4s ease-in-out infinite; }
 .recording #nav { visibility: hidden; }
 @keyframes breathe {
-  50% { box-shadow: 0 0 0 1px #4a2115, 0 0 7rem 0.5rem #5c2514; }
+  50% { box-shadow: 0 0 0 1px #1b3866, 0 0 7rem 0.5rem #1f4279; }
 }
 @media (prefers-reduced-motion: reduce) {
   .recording #record { animation: none; }
@@ -88,7 +89,7 @@ textarea { padding: 0.8rem 1rem; line-height: 1.55; resize: vertical; field-sizi
   background: var(--night-raised); font-size: 1.1rem;
 }
 .chip.small { min-height: 2.4rem; min-width: 3rem; padding: 0 0.85rem; border-radius: 1.2rem; font-size: 0.92rem; color: var(--text-dim); }
-.chip[aria-pressed="true"] { background: var(--ember); border-color: var(--ember); color: #f0dcc6; }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
 /* Quick questions */
 #prompts { padding-bottom: calc(env(safe-area-inset-bottom) + 7.5rem); }
@@ -125,7 +126,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 #dream > .primary { margin: 2rem 0 0.75rem; }
 .transcript { font: 1.12rem/1.65 ui-serif, "New York", Georgia, serif; white-space: pre-wrap; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 2rem; }
-.danger { background: var(--ember); border-color: var(--ember); color: #f0dcc6; }
+.danger { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 audio { width: 100%; margin-top: 1.75rem; }
 .field { display: grid; gap: 0.5rem; margin-top: 1.25rem; font-weight: 600; color: var(--text-dim); }
 .field > * { font-weight: 400; }
@@ -168,7 +169,7 @@ progress { width: 100%; height: 0.5rem; border: 0; border-radius: 0.25rem; overf
   font-size: 0.9rem; color: var(--text-dim); font-variant-numeric: tabular-nums;
 }
 .calendar .weekday { min-height: 1.5rem; font-size: 0.75rem; }
-.calendar .lit { background: var(--ember); color: #f0dcc6; font-weight: 600; }
+.calendar .lit { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .recap { margin-top: 1rem; font: 1.08rem/1.6 ui-serif, "New York", Georgia, serif; }
 .strangest { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .insight {
@@ -179,9 +180,9 @@ progress { width: 100%; height: 0.5rem; border: 0; border-radius: 0.25rem; overf
 .count { color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .strip { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
 .strip span { height: 0.7rem; border-radius: 3px; background: var(--night-raised); }
-.strip .level-1 { background: var(--ember); }
-.strip .level-2 { background: #ad6040; }
-.strip .level-3 { background: #e0a077; }
+.strip .level-1 { background: var(--accent); }
+.strip .level-2 { background: #4a7cc0; }
+.strip .level-3 { background: #9cc2f2; }
 
 /* Navigation */
 #nav {
