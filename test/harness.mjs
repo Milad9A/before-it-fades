@@ -1,5 +1,6 @@
 // Starts the real server with a local database, for one test script.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,19 +15,25 @@ export async function withServer(port, data, test) {
   const addToLog = (text) => (log += text);
   const server = spawn(
     "npx",
-    ["wrangler", "dev", "-c", "test/wrangler.jsonc", "--port", `${port}`, "--persist-to", data, "--var", `SETUP_CODE:${CODE}`],
+    [
+      "wrangler", "dev", "-c", "test/wrangler.jsonc", "--port", `${port}`, "--inspector-port", `${port + 1000}`,
+      "--persist-to", data, "--var", `SETUP_CODE:${CODE}`,
+    ],
     { detached: true, stdio: ["ignore", "pipe", "pipe"] },
   );
   for (const stream of [server.stdout, server.stderr]) stream.on("data", addToLog);
   try {
-    await until("the server starts", async () => (await fetch(url).catch(() => null))?.ok, 40_000);
+    await until("the server starts", async () => {
+      if (server.exitCode !== null) throw new Error("The server stopped.");
+      return (await fetch(url).catch(() => null))?.ok;
+    }, 40_000);
     await test(url, addToLog);
     console.log("\nAll good.");
   } catch (error) {
     console.error(error, "\n--- server log ---\n", log.slice(-3000));
     process.exitCode = 1;
   } finally {
-    process.kill(-server.pid);
+    if (server.exitCode === null) process.kill(-server.pid);
     await rm(data, { recursive: true, force: true });
   }
 }
@@ -46,3 +53,33 @@ export async function until(what, check, timeout = 10_000) {
 }
 
 export const names = (dream) => dream.labels.map(({ name }) => name).sort();
+
+const TOKEN = "a-session-from-the-first-version";
+
+/** Fills a new database the way the first version of the app left it, with a login. */
+export function seedVersion1(data, dreams) {
+  const execute = (database, ...extra) =>
+    execFileSync("npx", [
+      "wrangler", "d1", "execute", database, "--local", "--yes", "-c", "test/wrangler.jsonc", "--persist-to", data, ...extra,
+    ]);
+  const text = (value) => (value === null ? "NULL" : `'${value}'`);
+  const hash = createHash("sha256").update(TOKEN).digest("base64url");
+  execute("text", "--file", join("test", "version-1-text.sql"));
+  execute("recordings", "--file", join("test", "version-1-recordings.sql"));
+  execute("text", "--command", [
+    `INSERT INTO sessions VALUES ('${hash}', ${Date.now() + 90 * 86_400_000});`,
+    ...dreams.map(({ id, recordedAt, status, transcript, error = null, audioBytes }) =>
+      `INSERT INTO dreams VALUES ('${id}', ${recordedAt}, 10000, '${status}', ${recordedAt}, ${text(transcript)}, 'en',
+        ${text(error)}, 5, 'audio/mp4', ${audioBytes});`),
+  ].join(" "));
+  execute("recordings", "--command", dreams.filter(({ audio }) => audio).map(({ id, audio }) =>
+    `INSERT INTO recording_parts VALUES ('${id}', 0, '${audio.toString("base64")}');`).join(" "));
+}
+
+/** Calls the server directly, with the login from the first version. */
+export async function call(url, method, path, body) {
+  const headers = { origin: url, cookie: `__Host-session=${TOKEN}` };
+  const response = await fetch(`${url}/api/${path}`, { method, headers, body: typeof body === "object" ? JSON.stringify(body) : body });
+  const type = response.headers.get("content-type") ?? "";
+  return { status: response.status, body: type.includes("json") ? await response.json() : await response.text() };
+}

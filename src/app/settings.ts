@@ -1,7 +1,8 @@
-import type { Dream, LabelKind } from "../shared";
+import { MAX_VIVIDNESS, type Dream, type LabelKind, type StorageInfo } from "../shared";
 import * as api from "./api";
-import { $, formatDate, formatSize, messageOf } from "./dom";
-import { listWaiting } from "./sync";
+import { $, confirmTap, formatDate, formatSize, messageOf } from "./dom";
+import { clearJournal } from "./journal";
+import { eraseEverything, listWaiting } from "./sync";
 import { onShow, setKnown, show } from "./views";
 import { Zip } from "./zip";
 
@@ -20,6 +21,53 @@ $("logout").addEventListener("click", async () => {
   }
 });
 
+// ---- Storage ----
+
+const keepSwitch = $<HTMLButtonElement>("keep-recordings");
+const deleteButton = $<HTMLButtonElement>("delete-everything");
+
+function showStorage(storage: StorageInfo): void {
+  const { dreams, recordings, recordingBytes, recordingLimit, textBytes, keepRecordings } = storage;
+  const count = (number: number, one: string) => `${number} ${one}${number === 1 ? "" : "s"}`;
+  $("storage-used").textContent =
+    `${count(recordings, "recording")}: ${formatSize(recordingBytes)} of ${formatSize(recordingLimit)}. ` +
+    `Text of ${count(dreams, "dream")}: ${formatSize(textBytes)}.`;
+  const bar = $<HTMLProgressElement>("storage-bar");
+  bar.max = recordingLimit;
+  bar.value = recordingBytes;
+  keepSwitch.disabled = false;
+  keepSwitch.setAttribute("aria-checked", String(keepRecordings));
+  $("keep-note").textContent = keepRecordings
+    ? "When the storage is nearly full, the oldest recordings go first. Starred ones and all texts stay."
+    : "A new recording is deleted once its text is ready, unless you star it. The ones you already have stay.";
+}
+
+async function changeStorage(work: () => Promise<StorageInfo>): Promise<void> {
+  try {
+    showStorage(await work());
+  } catch (error) {
+    $("storage-used").textContent = messageOf(error);
+  }
+}
+
+keepSwitch.addEventListener("click", () => {
+  keepSwitch.disabled = true;
+  void changeStorage(() => api.setKeepRecordings(keepSwitch.getAttribute("aria-checked") !== "true"));
+});
+
+deleteButton.onclick = () =>
+  confirmTap(deleteButton, "Tap again: every dream is gone for good", async () => {
+    try {
+      await eraseEverything();
+      clearJournal();
+      status.textContent = "Everything is deleted.";
+      resetExport();
+      await changeStorage(api.readStorage);
+    } catch (error) {
+      status.textContent = `That didn’t work: ${messageOf(error)}`;
+    }
+  });
+
 // ---- Export: a zip with every recording, a text file to read and a JSON file for other apps ----
 
 function resetExport(): void {
@@ -29,6 +77,7 @@ function resetExport(): void {
 }
 
 onShow("settings", () => {
+  void changeStorage(api.readStorage);
   if (!exportButton.disabled) {
     resetExport();
     status.textContent = "";
@@ -83,6 +132,7 @@ async function buildExport(progress: (text: string) => void): Promise<{ file: Fi
     const recorded = new Date(dream.recordedAt);
     let recording: string | null = `recordings/${fileName(dream)}`;
     try {
+      if (dream.audioParts === 0) throw new api.ApiError(404, "This recording was deleted.");
       await zip.add(recording, await api.downloadAudio(dream), recorded);
     } catch (error) {
       // Without its recording, a dream's text is still worth exporting. Any other problem stops the export.
@@ -90,8 +140,9 @@ async function buildExport(progress: (text: string) => void): Promise<{ file: Fi
       recording = null;
       missing++;
     }
-    const { id, title, transcript, labels, durationMs } = dream;
-    entries.push({ id, recordedAt: recorded.toISOString(), durationMs, title, transcript, labels, recording });
+    const { id, title, transcript, labels, vividness, lucid, starred, durationMs } = dream;
+    const recordedAt = recorded.toISOString();
+    entries.push({ id, recordedAt, durationMs, title, transcript, labels, vividness, lucid, starred, recording });
     texts.push(readable(dream));
   }
   const now = new Date();
@@ -114,6 +165,9 @@ function readable(dream: Dream): string {
     ["Places", names("place")],
     ["Feelings", names("feeling")],
     ["Tags", names("theme", "object", "event")],
+    ["Vividness", dream.vividness && `${dream.vividness} of ${MAX_VIVIDNESS}`],
+    ["Lucid", dream.lucid && "yes"],
+    ["Starred", dream.starred && "yes"],
   ].filter(([, value]) => value).map(([heading, value]) => `${heading}: ${value}`);
   const head = [dream.title ?? "Untitled dream", `${new Date(dream.recordedAt).getFullYear()} · ${formatDate(dream.recordedAt)}`];
   return [head.join("\n"), dream.transcript || "(no text)", lines.join("\n")].filter(Boolean).join("\n\n");

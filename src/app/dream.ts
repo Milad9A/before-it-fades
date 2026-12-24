@@ -1,7 +1,7 @@
-import { FEELINGS, labelKey, MAX_LABEL, MAX_TITLE, tidyLabel, type Dream, type Label, type LabelKind } from "../shared";
+import { FEELINGS, labelKey, MAX_LABEL, MAX_TITLE, MAX_VIVIDNESS, tidyLabel, type Dream, type Label, type LabelKind } from "../shared";
 import { knownLabels } from "./answers";
 import * as api from "./api";
-import { $, button, element, formatDate, formatDuration, formatSize, messageOf } from "./dom";
+import { $, button, confirmTap, element, formatDate, formatDuration, formatSize, messageOf, toggleChip } from "./dom";
 import { carryOn, chipFor, headline, replaceDream } from "./journal";
 import { currentView, show } from "./views";
 
@@ -54,13 +54,30 @@ function render(): void {
 // ---- Reading ----
 
 function renderReader(dream: Dream): HTMLElement[] {
-  const details = [formatDate(dream.recordedAt), formatDuration(dream.durationMs), formatSize(dream.audioBytes)];
+  const hasRecording = dream.audioParts > 0;
+  const details = [
+    formatDate(dream.recordedAt),
+    formatDuration(dream.durationMs),
+    hasRecording ? formatSize(dream.audioBytes) : "recording deleted",
+  ];
+  const impression = [
+    dream.vividness && `Vividness ${dream.vividness} of ${MAX_VIVIDNESS}`,
+    dream.lucid && "You knew you were dreaming",
+  ].filter(Boolean);
+  const star = toggleChip(dream.starred ? "★ Starred" : "☆ Star", "quiet", dream.starred, () => {
+    void change(() => api.starDream(dream.id, !dream.starred));
+    return !dream.starred;
+  });
   const parts = [
-    element("header", "", "", [button("‹ Dreams", "quiet", close), button("Edit", "quiet", startEditing)]),
+    element("header", "", "", [
+      button("‹ Dreams", "quiet", close),
+      element("div", "", "", [star, button("Edit", "quiet", startEditing)]),
+    ]),
     element("p", "when", details.join(" · ")),
     element("h1", "", headline(dream)),
   ];
   if (dream.transcript) parts.push(element("p", "transcript", dream.transcript));
+  if (impression.length) parts.push(element("p", "note", impression.join(" · ")));
   for (const { heading, kinds } of GROUPS) {
     const labels = dream.labels.filter(({ kind }) => kinds.includes(kind));
     if (labels.length) {
@@ -70,13 +87,32 @@ function renderReader(dream: Dream): HTMLElement[] {
 
   const actions = element("div", "actions");
   if (player) parts.push(player);
-  else actions.append(button("Listen", "quiet", (node) => void listen(dream, node)));
+  else if (hasRecording) actions.append(button("Listen", "quiet", (node) => void listen(dream, node)));
   const noWords = dream.status === "transcribed" && !dream.transcript;
   if (dream.error || dream.status === "failed" || noWords) {
     if (dream.error) parts.push(element("p", "note", `${dream.transcript ? "No title and tags" : "No text"} yet: ${dream.error}`));
     actions.append(button("Try again", "quiet", () => void carryOn(dream.id)));
   }
-  actions.append(button("Delete", "quiet", (node) => confirmDelete(dream, node)));
+  if (hasRecording && dream.transcript) {
+    actions.append(
+      button("Delete recording", "quiet", (node) =>
+        confirmTap(node, "Tap again: only the text stays", () => {
+          closePlayer();
+          return change(() => api.deleteRecording(dream.id));
+        }),
+      ),
+    );
+  }
+  actions.append(
+    button("Delete dream", "quiet", (node) =>
+      confirmTap(node, "Tap again to delete for good", () =>
+        change(async () => {
+          await api.deleteDream(dream.id);
+          close();
+        }),
+      ),
+    ),
+  );
   parts.push(actions, status);
   return parts;
 }
@@ -99,23 +135,16 @@ async function listen(dream: Dream, node: HTMLButtonElement): Promise<void> {
   }
 }
 
-/** The first tap asks, the second one deletes. */
-function confirmDelete(dream: Dream, node: HTMLButtonElement): void {
-  node.textContent = "Tap again to delete for good";
-  node.classList.add("danger");
-  const reset = setTimeout(() => node.isConnected && render(), 4000);
-  node.onclick = async () => {
-    clearTimeout(reset);
-    node.disabled = true;
-    try {
-      await api.deleteDream(dream.id);
-      replaceDream(dream.id);
-      close();
-    } catch (error) {
-      render();
-      status.textContent = messageOf(error);
-    }
-  };
+/** Changes the open dream on the server and shows the result, or what went wrong. */
+async function change(work: () => Promise<Dream | void>): Promise<void> {
+  const id = dream?.id;
+  if (!id) return;
+  try {
+    replaceDream(id, (await work()) ?? undefined);
+  } catch (error) {
+    render();
+    status.textContent = messageOf(error);
+  }
 }
 
 // ---- Editing ----
@@ -139,6 +168,16 @@ function renderEditor(dream: Dream): HTMLElement[] {
   text.value = dream.transcript ?? "";
   text.rows = 10;
 
+  let { vividness, lucid } = dream;
+  const levels = Array.from({ length: MAX_VIVIDNESS }, (_, index) => index + 1).map((level) =>
+    toggleChip(`${level}`, "chip small", vividness === level, () => {
+      vividness = vividness === level ? null : level;
+      for (const chip of levels) chip.setAttribute("aria-pressed", String(chip.textContent === `${vividness}`));
+      return vividness === level;
+    }),
+  );
+  const lucidChip = toggleChip("I knew I was dreaming", "chip small", lucid, () => (lucid = !lucid));
+
   const labels = new Map(dream.labels.map((label) => [labelKey(label), label]));
   const groups = GROUPS.map((group) => labelEditor(group, labels));
 
@@ -146,7 +185,7 @@ function renderEditor(dream: Dream): HTMLElement[] {
     for (const { takeInput } of groups) takeInput();
     save.disabled = true;
     try {
-      const edit = { title: title.value, transcript: text.value, labels: [...labels.values()] };
+      const edit = { title: title.value, transcript: text.value, labels: [...labels.values()], vividness, lucid };
       const saved = await api.editDream(dream.id, edit);
       editing = false;
       replaceDream(dream.id, saved);
@@ -161,6 +200,8 @@ function renderEditor(dream: Dream): HTMLElement[] {
     labelled("Title", title),
     labelled("Dream", text),
     ...groups.map(({ section }) => section),
+    element("section", "", "", [element("h2", "", "Vividness, from blurry to like real life"), element("div", "chips", "", levels)]),
+    element("section", "", "", [element("h2", "", "Lucid"), element("div", "chips", "", [lucidChip])]),
     save,
     status,
   ];
@@ -180,12 +221,12 @@ function labelEditor(group: (typeof GROUPS)[number], labels: Map<string, Label>)
   if (kind === "feeling") {
     for (const name of FEELINGS) {
       const key = labelKey({ kind, name });
-      const chip = button(name, "chip small", () => {
-        if (!labels.delete(key)) labels.set(key, { kind, name });
-        chip.setAttribute("aria-pressed", String(labels.has(key)));
-      });
-      chip.setAttribute("aria-pressed", String(labels.has(key)));
-      chips.append(chip);
+      chips.append(
+        toggleChip(name, "chip small", labels.has(key), () => {
+          if (!labels.delete(key)) labels.set(key, { kind, name });
+          return labels.has(key);
+        }),
+      );
     }
     return { section, takeInput: () => {} };
   }

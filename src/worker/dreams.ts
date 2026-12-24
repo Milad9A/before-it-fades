@@ -1,17 +1,19 @@
 import {
   MAX_TITLE,
   MAX_TRANSCRIPT,
+  MAX_VIVIDNESS,
   partCount,
   PART_BYTES,
+  type Answers,
   type Dream,
   type DreamEdit,
   type DreamStatus,
-  type Label,
   type RecordingInfo,
 } from "../shared";
 import { processDream } from "./ai";
 import { HttpError, json, readJson } from "./http";
 import { addLabels, allLabels, readLabels, removeUnusedLabels } from "./labels";
+import { deleteRecordings, keepsRecordings, makeRoom, storedSize } from "./recordings";
 import { DREAMS_PER_PAGE, MAX_PARTS } from "./settings";
 
 const MINUTE = 60_000;
@@ -32,6 +34,10 @@ interface DreamRow {
   attempts: number;
   audio_type: string;
   audio_bytes: number;
+  audio: "kept" | "temporary" | "deleted";
+  starred: number;
+  vividness: number | null;
+  lucid: number;
 }
 
 const SELECT_DREAM = `SELECT dreams.*, (
@@ -42,8 +48,6 @@ const SELECT_DREAM = `SELECT dreams.*, (
 const SEARCH_TEXT = `LOWER(COALESCE(title, '') || ' ' || COALESCE(transcript, '') || ' ' || COALESCE((
     SELECT GROUP_CONCAT(name, ' ') FROM dream_labels JOIN labels ON labels.id = label_id WHERE dream_id = dream.id
   ), ''))`;
-
-const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
 
 // ---- Saving: details first, then the parts, then a check that everything arrived ----
 
@@ -58,14 +62,16 @@ export async function startUpload(request: Request, env: Env, id: string): Promi
   }
   if (partCount(audioBytes) > MAX_PARTS) throw new HttpError(413, "This recording is too long to save.");
 
+  const status = await env.TEXT_DB.prepare("SELECT status FROM dreams WHERE id = ?").bind(id).first<string>("status");
+  if (!status || status === "uploading") await makeRoom(env, id, audioBytes);
   await env.TEXT_DB.prepare(
-    `INSERT INTO dreams (id, recorded_at, duration_ms, status, status_at, audio_type, audio_bytes)
-     VALUES (?1, ?2, ?3, 'uploading', ?4, ?5, ?6)
+    `INSERT INTO dreams (id, recorded_at, duration_ms, status, status_at, audio_type, audio_bytes, audio)
+     VALUES (?1, ?2, ?3, 'uploading', ?4, ?5, ?6, ?7)
      ON CONFLICT (id) DO UPDATE SET
        recorded_at = ?2, duration_ms = ?3, status_at = ?4, audio_type = ?5, audio_bytes = ?6
      WHERE status = 'uploading'`,
   )
-    .bind(id, recordedAt, durationMs, Date.now(), audioType, audioBytes)
+    .bind(id, recordedAt, durationMs, Date.now(), audioType, audioBytes, (await keepsRecordings(env)) ? "kept" : "temporary")
     .run();
 
   const dream = await findDream(env, id);
@@ -80,7 +86,7 @@ export async function savePart(request: Request, env: Env, id: string, part: num
   if (part >= partCount(dream.audio_bytes)) throw new HttpError(400, "This part doesn’t belong to the recording.");
 
   const data = await request.text();
-  if (data.length === 0 || data.length > base64Length(PART_BYTES)) {
+  if (data.length === 0 || data.length > storedSize(PART_BYTES)) {
     throw new HttpError(400, "This part of the recording has the wrong size.");
   }
   await env.RECORDINGS_DB.prepare("INSERT OR REPLACE INTO recording_parts (dream_id, part, data) VALUES (?, ?, ?)")
@@ -97,7 +103,7 @@ export async function finishUpload(env: Env, ctx: ExecutionContext, id: string):
     )
       .bind(id, partCount(dream.audio_bytes))
       .first<{ parts: number; length: number }>();
-    if (stored?.parts !== partCount(dream.audio_bytes) || stored.length !== base64Length(dream.audio_bytes)) {
+    if (stored?.parts !== partCount(dream.audio_bytes) || stored.length !== storedSize(dream.audio_bytes)) {
       throw new HttpError(409, "The recording didn’t arrive completely.");
     }
     await env.TEXT_DB.prepare("UPDATE dreams SET status = 'saved', status_at = ? WHERE id = ? AND status = 'uploading'")
@@ -113,7 +119,8 @@ export async function finishUpload(env: Env, ctx: ExecutionContext, id: string):
 
 /** What was tapped right after recording. It is added to what the AI finds, whichever comes first. */
 export async function saveAnswers(request: Request, env: Env, id: string): Promise<Response> {
-  const labels = readLabels((await readJson<{ labels: Label[] }>(request)).labels);
+  const answers = await readJson<Answers>(request);
+  const labels = readLabels(answers.labels);
   await findDream(env, id);
   const hasFeeling = labels.some(({ kind }) => kind === "feeling");
   await env.TEXT_DB.batch([
@@ -126,6 +133,7 @@ export async function saveAnswers(request: Request, env: Env, id: string): Promi
       : []),
     ...addLabels(env, id, labels),
     removeUnusedLabels(env),
+    ...(answers.lucid === true ? [env.TEXT_DB.prepare("UPDATE dreams SET lucid = 1 WHERE id = ?").bind(id)] : []),
   ]);
   return json({ saved: true });
 }
@@ -136,7 +144,12 @@ export async function editDream(request: Request, env: Env, id: string): Promise
     throw new HttpError(400, "These changes can’t be saved.");
   }
   const labels = readLabels(edit.labels);
-  await findDream(env, id);
+  const dream = await findDream(env, id);
+  // Undefined means that the app didn't mention it, so it stays as it is.
+  const { vividness = dream.vividness, lucid = dream.lucid === 1 } = edit;
+  if (vividness !== null && !(isCount(vividness) && vividness >= 1 && vividness <= MAX_VIVIDNESS)) {
+    throw new HttpError(400, "This vividness can’t be saved.");
+  }
   await env.TEXT_DB.batch([
     // An edited dream counts as finished, so the AI doesn't change it any more.
     // The exception is a dream without a text: that can still get one from its recording.
@@ -144,14 +157,40 @@ export async function editDream(request: Request, env: Env, id: string): Promise
       `UPDATE dreams SET title = NULLIF(?1, ''),
          transcript = CASE WHEN ?2 = '' AND transcript IS NULL THEN NULL ELSE ?2 END,
          status = CASE WHEN ?2 = '' AND transcript IS NULL THEN status ELSE 'tagged' END,
-         error = CASE WHEN ?2 = '' AND transcript IS NULL THEN error ELSE NULL END
+         error = CASE WHEN ?2 = '' AND transcript IS NULL THEN error ELSE NULL END,
+         vividness = ?4, lucid = ?5
        WHERE id = ?3 AND status != 'uploading'`,
-    ).bind(edit.title.trim().slice(0, MAX_TITLE), edit.transcript.trim(), id),
+    ).bind(edit.title.trim().slice(0, MAX_TITLE), edit.transcript.trim(), id, vividness, lucid ? 1 : 0),
     env.TEXT_DB.prepare("DELETE FROM dream_labels WHERE dream_id = ?").bind(id),
     ...addLabels(env, id, labels),
     removeUnusedLabels(env),
   ]);
   return json(toDream(await findDream(env, id)));
+}
+
+/** A star also rescues a recording that was going to be deleted once its text is there. */
+export async function starDream(request: Request, env: Env, id: string): Promise<Response> {
+  const { starred } = await readJson<Pick<Dream, "starred">>(request);
+  if (typeof starred !== "boolean") throw new HttpError(400, "This star can’t be saved.");
+  await env.TEXT_DB.prepare(
+    `UPDATE dreams SET starred = ?1, audio = CASE WHEN ?1 AND audio = 'temporary' THEN 'kept' ELSE audio END WHERE id = ?2`,
+  )
+    .bind(starred ? 1 : 0, id)
+    .run();
+  return json(toDream(await findDream(env, id)));
+}
+
+export async function deleteRecording(env: Env, id: string): Promise<Response> {
+  const dream = await findDream(env, id);
+  if (!dream.transcript) throw new HttpError(409, "This dream has no text yet, so the recording is all there is of it.");
+  await deleteRecordings(env, [id]);
+  return json(toDream(await findDream(env, id)));
+}
+
+export async function deleteEverything(env: Env): Promise<Response> {
+  await env.RECORDINGS_DB.prepare("DELETE FROM recording_parts").run();
+  await env.TEXT_DB.batch([env.TEXT_DB.prepare("DELETE FROM dreams"), env.TEXT_DB.prepare("DELETE FROM labels")]);
+  return json({ deleted: true });
 }
 
 export async function deleteDream(env: Env, id: string): Promise<Response> {
@@ -223,7 +262,10 @@ export function toDream(row: DreamRow): Dream {
     error: row.error,
     audioType: row.audio_type,
     audioBytes: row.audio_bytes,
-    audioParts: partCount(row.audio_bytes),
+    audioParts: row.audio === "deleted" ? 0 : partCount(row.audio_bytes),
+    starred: row.starred === 1,
+    vividness: row.vividness,
+    lucid: row.lucid === 1,
     retry: canContinue(row),
   };
 }

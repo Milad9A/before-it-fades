@@ -28,6 +28,14 @@ const TEXT_MIGRATIONS = [
       PRIMARY KEY (dream_id, label_id))`,
     `CREATE INDEX dream_labels_by_label ON dream_labels (label_id)`,
   ],
+  [
+    `ALTER TABLE dreams ADD COLUMN starred INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE dreams ADD COLUMN vividness INTEGER`,
+    `ALTER TABLE dreams ADD COLUMN lucid INTEGER NOT NULL DEFAULT 0`,
+    // kept, temporary (deleted once the text is there) or deleted
+    `ALTER TABLE dreams ADD COLUMN audio TEXT NOT NULL DEFAULT 'kept'`,
+    `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  ],
 ];
 
 const RECORDINGS_MIGRATIONS = [

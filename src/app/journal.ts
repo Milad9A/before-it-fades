@@ -47,6 +47,14 @@ export function replaceDream(id: string, dream?: Dream): void {
   render();
 }
 
+/** After everything has been deleted. */
+export function clearJournal(): void {
+  dreams = [];
+  filter = undefined;
+  words = searchInput.value = "";
+  render();
+}
+
 export async function refreshJournal(): Promise<void> {
   const number = ++request;
   clearTimeout(poll);
@@ -152,7 +160,8 @@ function renderWaiting(item: WaitingRecording): HTMLElement {
 
 function renderDream(dream: Dream): HTMLElement {
   const open = button("", "open", () => openDream(dream));
-  open.append(element("span", "when", formatDate(dream.recordedAt)), element("span", "headline", headline(dream)));
+  const when = [formatDate(dream.recordedAt), dream.lucid && "Lucid", dream.starred && "★"].filter(Boolean).join(" · ");
+  open.append(element("span", "when", when), element("span", "headline", headline(dream)));
   if (dream.transcript) open.append(element("span", "snippet", dream.transcript));
   const card = element("li", "dream", "", [open]);
   if (dream.labels.length) card.append(element("div", "chips", "", dream.labels.map(chipFor)));

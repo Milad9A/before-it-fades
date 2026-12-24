@@ -25,7 +25,13 @@ export interface Dream {
   error: string | null;
   audioType: string;
   audioBytes: number;
+  /** 0 when the recording has been deleted. */
   audioParts: number;
+  /** Starred recordings are never deleted automatically. */
+  starred: boolean;
+  /** 1 (blurry) to 5 (like real life), or null if you didn't say. */
+  vividness: number | null;
+  lucid: boolean;
   /** The server suggests that the app asks it to carry on with this dream. */
   retry: boolean;
 }
@@ -34,6 +40,23 @@ export interface DreamEdit {
   title: string;
   transcript: string;
   labels: Label[];
+  vividness: number | null;
+  lucid: boolean;
+}
+
+/** What was tapped right after recording. */
+export interface Answers {
+  labels: Label[];
+  lucid: boolean;
+}
+
+export interface StorageInfo {
+  dreams: number;
+  recordings: number;
+  recordingBytes: number;
+  recordingLimit: number;
+  textBytes: number;
+  keepRecordings: boolean;
 }
 
 export interface RecordingInfo {
@@ -48,6 +71,7 @@ export const WEIRD_THEMES = [
   "Recurring", "Flying", "Falling", "Being chased", "Being late", "Getting lost", "Can’t move", "Shapeshifting",
 ];
 
+export const MAX_VIVIDNESS = 5;
 export const MAX_TITLE = 100;
 export const MAX_LABEL = 40;
 export const MAX_LABELS = 40;

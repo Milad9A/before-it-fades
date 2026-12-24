@@ -1,5 +1,5 @@
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import type { Dream, DreamEdit, Label, RecordingInfo } from "../shared";
+import type { Answers, Dream, DreamEdit, Label, RecordingInfo, StorageInfo } from "../shared";
 
 export class ApiError extends Error {
   /** Status 0 means the server couldn't be reached. */
@@ -60,14 +60,31 @@ export async function listLabels(): Promise<Label[]> {
 /** Asks the server to carry on with a dream: its text, or its title and tags. */
 export const processDream = (id: string): Promise<Dream> => post(`dreams/${id}/process`);
 
-export const saveAnswers = (id: string, labels: Label[]) =>
-  call("PUT", `dreams/${id}/answers`, JSON.stringify({ labels }));
+export const saveAnswers = (id: string, answers: Answers) =>
+  call("PUT", `dreams/${id}/answers`, JSON.stringify(answers));
 
 export async function editDream(id: string, edit: DreamEdit): Promise<Dream> {
   return (await call("PATCH", `dreams/${id}`, JSON.stringify(edit))).json();
 }
 
+export async function starDream(id: string, starred: boolean): Promise<Dream> {
+  return (await call("PUT", `dreams/${id}/star`, JSON.stringify({ starred }))).json();
+}
+
+export async function deleteRecording(id: string): Promise<Dream> {
+  return (await call("DELETE", `dreams/${id}/recording`)).json();
+}
+
 export const deleteDream = (id: string) => call("DELETE", `dreams/${id}`);
+export const deleteEverything = () => call("DELETE", "dreams");
+
+export async function readStorage(): Promise<StorageInfo> {
+  return (await call("GET", "settings")).json();
+}
+
+export async function setKeepRecordings(keepRecordings: boolean): Promise<StorageInfo> {
+  return (await call("PUT", "settings", JSON.stringify({ keepRecordings }))).json();
+}
 
 export async function startUpload(id: string, info: RecordingInfo): Promise<{ saved: boolean }> {
   return (await call("PUT", `dreams/${id}`, JSON.stringify(info))).json();

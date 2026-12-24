@@ -111,6 +111,7 @@ export function syncIfIdle(): void {
 function explain(problem?: SyncProblem): string {
   if (problem === "offline") return "It uploads when you’re back online.";
   if (problem === "login") return "Log in to upload.";
+  if (problem === "full") return "The storage is full: delete a few recordings, or remove a few stars.";
   return "The upload didn’t work yet.";
 }
 

@@ -7,4 +7,6 @@ export const TAGGING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 export const SESSION_DAYS = 90;
 export const MIN_SETUP_CODE_LENGTH = 16;
 export const MAX_PARTS = 40;
+/** A free D1 database holds 500 MB. The rest is headroom for the database's own bookkeeping. */
+export const RECORDINGS_LIMIT = 450_000_000;
 export const DREAMS_PER_PAGE = 50;

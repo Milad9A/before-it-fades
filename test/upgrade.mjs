@@ -1,46 +1,21 @@
 // Opens the database of the first version, with dreams in it, in the current version of the app.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { join } from "node:path";
-import { makeDataDir, names, step, until, withServer } from "./harness.mjs";
+import { call, makeDataDir, names, seedVersion1, step, until, withServer } from "./harness.mjs";
 
-const TOKEN = "a-session-from-the-first-version";
-const DREAM = crypto.randomUUID();
-const SILENT = crypto.randomUUID();
-const FAILED = crypto.randomUUID();
+const [DREAM, SILENT, FAILED] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
 const AUDIO = Buffer.from("not really audio, but it has to survive");
-const hour = 3_600_000;
-const recordedAt = Date.now() - 5 * hour;
+const audioBytes = AUDIO.length;
+const recordedAt = Date.now() - 5 * 3_600_000;
 
 const data = await makeDataDir();
-const seed = (database, extra) =>
-  execFileSync("npx", [
-    "wrangler", "d1", "execute", database, "--local", "--yes", "-c", "test/wrangler.jsonc", "--persist-to", data, ...extra,
-  ]);
-seed("text", ["--file", join("test", "version-1-text.sql")]);
-seed("recordings", ["--file", join("test", "version-1-recordings.sql")]);
-
-const hash = createHash("sha256").update(TOKEN).digest("base64url");
-const dream = (id, age, status, transcript, error) =>
-  `INSERT INTO dreams VALUES ('${id}', ${recordedAt + age}, 10000, '${status}', ${recordedAt + age}, ${transcript}, 'en', ${error}, 5,
-   'audio/mp4', ${AUDIO.length});`;
-seed("text", ["--command", [
-  `INSERT INTO sessions VALUES ('${hash}', ${Date.now() + 90 * 24 * hour});`,
-  dream(DREAM, 0, "transcribed", "'A pig made me fly. I ate it.'", "NULL"),
-  dream(SILENT, 1, "transcribed", "''", "NULL"),
-  dream(FAILED, 2, "failed", "NULL", "'3040: Capacity'"),
-].join(" ")]);
-seed("recordings", ["--command", `INSERT INTO recording_parts VALUES ('${DREAM}', 0, '${AUDIO.toString("base64")}');`]);
+seedVersion1(data, [
+  { id: DREAM, recordedAt, status: "transcribed", transcript: "A pig made me fly. I ate it.", audioBytes, audio: AUDIO },
+  { id: SILENT, recordedAt: recordedAt + 1, status: "transcribed", transcript: "", audioBytes },
+  { id: FAILED, recordedAt: recordedAt + 2, status: "failed", transcript: null, error: "3040: Capacity", audioBytes },
+]);
 
 await withServer(8791, data, async (url) => {
-  const api = async (method, path) => {
-    const headers = { origin: url, cookie: `__Host-session=${TOKEN}` };
-    const response = await fetch(`${url}/api/${path}`, { method, headers });
-    assert.ok(response.ok, `${method} ${path}: ${response.status}`);
-    return response;
-  };
-  const list = async () => (await (await api("GET", "dreams")).json()).dreams;
+  const list = async () => (await call(url, "GET", "dreams")).body.dreams;
 
   await step("the login and every dream are still there", async () => {
     // Several requests at once, because the app sends them that way and all of them find the old tables.
@@ -50,17 +25,18 @@ await withServer(8791, data, async (url) => {
     assert.equal(old.transcript, "A pig made me fly. I ate it.");
     assert.equal(old.recordedAt, recordedAt);
     assert.deepEqual([old.title, old.labels, old.retry], [null, [], true]);
+    assert.deepEqual([old.starred, old.vividness, old.lucid, old.audioParts], [false, null, false, 1]);
     assert.equal(silent.retry, false, "there is nothing to tag without a text");
   });
 
   await step("the recording is unchanged", async () => {
-    const part = await (await api("GET", `dreams/${DREAM}/parts/0`)).text();
-    assert.deepEqual(Buffer.from(part, "base64"), AUDIO);
+    const { body } = await call(url, "GET", `dreams/${DREAM}/parts/0`);
+    assert.deepEqual(Buffer.from(body, "base64"), AUDIO);
   });
 
   await step("an old dream gets its title and tags", async () => {
-    await api("POST", `dreams/${DREAM}/process`); // the stand-in AI fails the first time
-    await api("POST", `dreams/${DREAM}/process`);
+    await call(url, "POST", `dreams/${DREAM}/process`); // the stand-in AI fails the first time
+    await call(url, "POST", `dreams/${DREAM}/process`);
     await until("it's tagged", async () => (await list()).at(-1).status === "tagged");
     const old = (await list()).at(-1);
     assert.equal(old.title, "Over the Sea");

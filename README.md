@@ -21,6 +21,10 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
   a feeling and tags, both on Workers AI (`src/worker/ai.ts`). The models are set in
   `src/worker/settings.ts`. A step that fails, or finds the daily free allowance used up, is picked up
   again when the app is open later. What you tapped or edited yourself is never replaced.
+- **Keeping recordings.** A free database holds 500 MB. Before a new recording would go over 450 MB,
+  the oldest ones are deleted. Starred recordings, and ones whose text isn't there yet, are never
+  deleted automatically, and texts always stay (`src/worker/recordings.ts`). With "Keep recordings"
+  turned off in Settings, each new recording is deleted once its text is ready.
 - **Export.** The phone builds a zip with every recording, `dreams.txt` to read and `dreams.json`
   for other apps. Nothing extra is stored on the server.
 - **Login.** A passkey, created once with the `SETUP_CODE` secret from the Cloudflare dashboard.
@@ -33,6 +37,7 @@ to the address, so renaming the Worker or the account's workers.dev subdomain me
 
 ## Checking changes
 
-`npm ci && npm test` checks the types, opens a database of the first version in the current one
-(`test/upgrade.mjs`) and runs the whole app in a browser (`test/e2e.mjs`), with a stand-in for
-Workers AI. It needs Playwright with Chromium installed on the machine.
+`npm ci && npm test` checks the types and runs four scripts side by side, with a stand-in for Workers
+AI: `capture` and `journal` use the whole app in a browser, `storage` checks which recordings are
+deleted, and `upgrade` opens a database of the first version in the current one.
+The browser scripts need Playwright with Chromium installed on the machine.

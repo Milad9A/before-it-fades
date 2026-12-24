@@ -68,9 +68,20 @@
         <button id="close-settings" class="quiet" type="button">‹ Dreams</button>
       </header>
       <h1>Settings</h1>
-      <p class="note">The export is one zip file with every recording, a text file to read and a data file for other apps.</p>
-      <button id="export" class="primary" type="button">Export everything</button>
-      <p id="settings-status" class="status" role="status"></p>
+      <section>
+        <h2>Storage</h2>
+        <progress id="storage-bar" value="0" max="1" aria-label="Storage used by recordings"></progress>
+        <p id="storage-used" class="note">Looking…</p>
+        <button id="keep-recordings" class="switch" type="button" role="switch" aria-checked="true" disabled>Keep recordings</button>
+        <p id="keep-note" class="note"></p>
+      </section>
+      <section>
+        <h2>Your dreams</h2>
+        <button id="export" class="primary" type="button">Export everything</button>
+        <p class="note">One zip file with every recording, a text file to read and a data file for other apps.</p>
+        <p id="settings-status" class="status" role="status"></p>
+        <button id="delete-everything" class="secondary" type="button">Delete everything</button>
+      </section>
       <button id="logout" class="secondary" type="button">Log out</button>
     </main>
 

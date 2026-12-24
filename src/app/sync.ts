@@ -1,10 +1,10 @@
 import { partCount, PART_BYTES } from "../shared";
-import { finishedAnswers, removeAnswers } from "./answers";
-import { ApiError, finishUpload, saveAnswers, startUpload, uploadPart } from "./api";
+import { finishedAnswers, forgetAnswers, removeAnswers } from "./answers";
+import { ApiError, deleteEverything, finishUpload, saveAnswers, startUpload, uploadPart } from "./api";
 import { recordingLock, type FinishedRecording } from "./recorder";
 import * as store from "./store";
 
-export type SyncProblem = "offline" | "login" | "server";
+export type SyncProblem = "offline" | "login" | "full" | "server";
 
 export interface WaitingRecording {
   id: string;
@@ -42,10 +42,10 @@ export function sync(): Promise<SyncProblem | undefined> {
     }
 
     const stillHere = new Set((await listWaiting()).map(({ id }) => id));
-    for (const [id, labels] of finishedAnswers()) {
+    for (const [id, answers] of finishedAnswers()) {
       if (stillHere.has(id)) continue; // the recording goes first
       problem = await attempt(async () => {
-        await saveAnswers(id, labels).catch((error) => {
+        await saveAnswers(id, answers).catch((error) => {
           // The dream has been deleted, so its answers can go as well.
           if (!(error instanceof ApiError && error.status === 404)) throw error;
         });
@@ -53,6 +53,16 @@ export function sync(): Promise<SyncProblem | undefined> {
       }, problem);
     }
     return problem;
+  });
+}
+
+/** Deletes every dream, on the server and on this phone. Waits for a running upload, so nothing comes back. */
+export function eraseEverything(): Promise<void> {
+  return navigator.locks.request("sync", async () => {
+    await deleteEverything();
+    for (const { id } of await store.listRecordings()) await store.removeRecording(id);
+    onlyInMemory.clear();
+    forgetAnswers();
   });
 }
 
@@ -90,6 +100,7 @@ async function attempt(work: () => Promise<void>, earlier?: SyncProblem): Promis
     console.error("Upload failed", error);
     if (error instanceof ApiError && error.status === 0) return "offline";
     if (error instanceof ApiError && error.status === 401) return "login";
+    if (error instanceof ApiError && error.status === 507) return "full";
     return "server";
   }
 }

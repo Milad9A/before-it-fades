@@ -15,13 +15,45 @@ export function button(label: string, className: string, run: (button: HTMLButto
   return node;
 }
 
+/** A button that is on or off. The change returns whether it is now on. */
+export function toggleChip(label: string, className: string, on: boolean, change: () => boolean): HTMLButtonElement {
+  const chip = button(label, className, () => chip.setAttribute("aria-pressed", String(change())));
+  chip.setAttribute("aria-pressed", String(on));
+  return chip;
+}
+
+/** The first tap asks, the second one does it. A quick double tap doesn't count, and after a while it's forgotten. */
+export function confirmTap(node: HTMLButtonElement, question: string, run: () => Promise<void>): void {
+  const label = node.textContent;
+  const first = node.onclick;
+  node.textContent = question;
+  node.classList.add("danger");
+  node.disabled = true;
+  setTimeout(() => (node.disabled = false), 600);
+  const reset = () => {
+    clearTimeout(forget);
+    node.textContent = label;
+    node.classList.remove("danger");
+    node.disabled = false;
+    node.onclick = first;
+  };
+  const forget = setTimeout(reset, 6000);
+  node.onclick = async () => {
+    clearTimeout(forget);
+    node.disabled = true;
+    await run();
+    reset();
+  };
+}
+
 export function formatDuration(ms: number): string {
   const seconds = Math.round(ms / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 export function formatSize(bytes: number): string {
-  return bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
+  if (bytes < 1_000_000) return `${Math.ceil(bytes / 1000)} KB`;
+  return `${(bytes / 1_000_000).toFixed(bytes < 10_000_000 ? 1 : 0)} MB`;
 }
 
 export function formatDate(time: number): string {

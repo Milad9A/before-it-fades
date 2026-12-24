@@ -2,9 +2,10 @@ import { processNow } from "./ai";
 import * as auth from "./auth";
 import * as dreams from "./dreams";
 import { HttpError, json } from "./http";
+import { readStorage, saveSettings } from "./recordings";
 import { ensureSchema } from "./schema";
 
-const DREAM_PATH = /^\/api\/dreams\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/(complete|process|answers|parts\/(\d{1,3})))?$/;
+const DREAM_PATH = /^\/api\/dreams\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/(complete|process|answers|star|recording|parts\/(\d{1,3})))?$/;
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
@@ -57,7 +58,10 @@ async function handleLoggedIn(
 ): Promise<Response> {
   if (route === "GET /api/session") return json({ loggedIn: true });
   if (route === "GET /api/dreams") return dreams.listDreams(env, url);
+  if (route === "DELETE /api/dreams") return dreams.deleteEverything(env);
   if (route === "GET /api/labels") return dreams.listLabels(env);
+  if (route === "GET /api/settings") return readStorage(env);
+  if (route === "PUT /api/settings") return saveSettings(request, env);
 
   const [, id, action, part] = url.pathname.match(DREAM_PATH) ?? [];
   if (id) {
@@ -65,6 +69,8 @@ async function handleLoggedIn(
     if (request.method === "PATCH" && !action) return dreams.editDream(request, env, id);
     if (request.method === "DELETE" && !action) return dreams.deleteDream(env, id);
     if (request.method === "PUT" && action === "answers") return dreams.saveAnswers(request, env, id);
+    if (request.method === "PUT" && action === "star") return dreams.starDream(request, env, id);
+    if (request.method === "DELETE" && action === "recording") return dreams.deleteRecording(env, id);
     if (request.method === "PUT" && part) return dreams.savePart(request, env, id, Number(part));
     if (request.method === "GET" && part) return dreams.readPart(env, id, Number(part));
     if (request.method === "POST" && action === "complete") return dreams.finishUpload(env, ctx, id);

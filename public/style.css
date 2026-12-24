@@ -87,7 +87,7 @@ textarea { padding: 0.8rem 1rem; line-height: 1.55; resize: vertical; field-sizi
   min-height: 3.25rem; padding: 0 1.15rem; border: 1px solid var(--line); border-radius: 1.65rem;
   background: var(--night-raised); font-size: 1.1rem;
 }
-.chip.small { min-height: 2.4rem; padding: 0 0.85rem; border-radius: 1.2rem; font-size: 0.92rem; color: var(--text-dim); }
+.chip.small { min-height: 2.4rem; min-width: 3rem; padding: 0 0.85rem; border-radius: 1.2rem; font-size: 0.92rem; color: var(--text-dim); }
 .chip[aria-pressed="true"] { background: var(--ember); border-color: var(--ember); color: #f0dcc6; }
 
 /* Quick questions */
@@ -131,7 +131,21 @@ audio { width: 100%; margin-top: 1.75rem; }
 .field > * { font-weight: 400; }
 .add { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
 .add .quiet { flex: none; min-height: 3.25rem; }
-#settings { display: grid; gap: 1.25rem; align-content: start; }
+#dream header div { display: flex; gap: 0.6rem; }
+.quiet[aria-pressed="true"] { color: var(--glow); }
+#settings { display: grid; gap: 2rem; align-content: start; }
+#settings header, #settings h1 { margin-bottom: -0.75rem; }
+#settings section { display: grid; gap: 0.75rem; }
+#settings h2 { margin: 0; }
+progress { width: 100%; height: 0.5rem; border: 0; border-radius: 0.25rem; overflow: hidden; appearance: none; background: var(--line); }
+::-webkit-progress-bar { background: var(--line); }
+::-webkit-progress-value { background: var(--glow); }
+.switch {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 3.5rem;
+  padding: 0 1.25rem; border: 1px solid var(--line); border-radius: 1.1rem; text-align: start;
+}
+.switch::after { content: "Off"; color: var(--text-dim); }
+.switch[aria-checked="true"]::after { content: "On"; color: var(--glow); font-weight: 600; }
 
 /* Navigation */
 #nav {

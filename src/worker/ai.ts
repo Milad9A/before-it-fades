@@ -1,7 +1,8 @@
 import { FEELINGS, MAX_TITLE, partCount, tidyLabel, WEIRD_THEMES, type Label, type LabelKind } from "../shared";
 import { findDream, STALE_AFTER, toDream } from "./dreams";
 import { json } from "./http";
-import { addLabels, allLabels } from "./labels";
+import { addLabels, allLabels, removeUnusedLabels } from "./labels";
+import { deleteTemporary } from "./recordings";
 import { TAGGING_MODEL, TRANSCRIPTION_MODEL } from "./settings";
 
 /** Carries on with a dream from wherever it stopped. */
@@ -16,6 +17,7 @@ export async function processNow(env: Env, ctx: ExecutionContext, id: string): P
 export async function processDream(env: Env, id: string): Promise<void> {
   await transcribe(env, id);
   await tag(env, id);
+  await deleteTemporary(env).catch((error) => console.error("Deleting recordings failed", error)); // next time, then
 }
 
 // Each step first claims the dream by changing its status, so two requests never do the same work.
@@ -79,6 +81,7 @@ async function tag(env: Env, id: string): Promise<void> {
         `UPDATE dreams SET status = 'tagged', status_at = ?, attempts = 0, title = COALESCE(title, ?)
          WHERE id = ? AND status = 'tagging'`,
       ).bind(Date.now(), suggestion.title, id),
+      removeUnusedLabels(env), // in case the dream was deleted or edited in the meantime
     ]);
   } catch (error) {
     await stepBack(env, id, "tagging", "transcribed", error);

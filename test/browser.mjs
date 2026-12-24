@@ -1,0 +1,100 @@
+// The app in a real browser, for the test scripts that need one.
+// Uses the Playwright that is installed on the machine, so the project doesn't depend on it.
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { CODE, makeDataDir, withServer } from "./harness.mjs";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const shots = process.env.SCREENSHOTS;
+let passkeys = [];
+
+/** Runs the test with a server and a browser that is like a phone. `open` opens the app in a new page. */
+export async function withApp(port, test) {
+  const data = await makeDataDir();
+  await withServer(port, data, async (url, addToLog) => {
+    const browser = await chromium.launch({
+      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    context.setDefaultTimeout(8000);
+    await test({ url, data, context, open: () => openPage(context, url, addToLog) });
+    await browser.close();
+  });
+  process.exit(); // also ends a browser that is still open after a failure
+}
+
+export async function register(page) {
+  await page.getByText("First time here").click();
+  await page.fill("#setup-code", CODE);
+  await tap(page, "Create passkey");
+  await page.locator("#capture-title", { hasText: "Tap and talk" }).waitFor();
+}
+
+async function openPage(context, url, addToLog) {
+  const page = await context.newPage();
+  page.on("pageerror", (error) => addToLog(`\n[page] ${error}`));
+  page.on("console", (message) => addToLog(`\n[console] ${message.text()}`));
+  // A virtual Face ID. Its passkeys are copied to every new page, like iCloud Keychain would.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
+      isUserVerified: true, automaticPresenceSimulation: true,
+    },
+  });
+  for (const credential of passkeys) await cdp.send("WebAuthn.addCredential", { authenticatorId, credential });
+  cdp.on("WebAuthn.credentialAdded", ({ credential }) => (passkeys = [credential]));
+  cdp.on("WebAuthn.credentialAsserted", ({ credential }) => (passkeys = [credential]));
+  await page.goto(url);
+  return page;
+}
+
+export function tap(page, name) {
+  return page.getByRole("button", { name, exact: true }).click();
+}
+
+export async function recordFor(page, ms, answers = []) {
+  await page.click("#record");
+  await page.locator("body.recording").waitFor();
+  await page.waitForTimeout(ms);
+  await page.click("#record");
+  for (const name of answers) await tap(page, name);
+  await tap(page, answers.length ? "Done" : "Skip");
+}
+
+export function api(page, method, path, body) {
+  return page.evaluate(
+    async ([method, path, body]) => {
+      const response = await fetch(`/api/${path}`, { method, body: body && JSON.stringify(body) });
+      return { status: response.status, body: await response.json() };
+    },
+    [method, path, body],
+  );
+}
+
+export async function listDreams(page) {
+  return (await api(page, "GET", "dreams")).body.dreams;
+}
+
+/** What is in the phone's own storage right now. */
+export function stored(page) {
+  return page.evaluate(async () => {
+    const db = await new Promise((resolve) => {
+      const request = indexedDB.open("before-it-fades");
+      request.onsuccess = () => resolve(request.result);
+    });
+    const count = (name) =>
+      new Promise((resolve) => {
+        const request = db.transaction(name).objectStore(name).count();
+        request.onsuccess = () => resolve(request.result);
+      });
+    const result = { recordings: await count("recordings"), chunks: await count("chunks") };
+    db.close();
+    return result;
+  });
+}
+
+export async function shot(page, name) {
+  if (shots) await page.screenshot({ path: join(shots, `${name}.png`) });
+}
