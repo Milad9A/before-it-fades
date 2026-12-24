@@ -10,10 +10,19 @@
   "build": { "command": "node build.mjs", "watch_dir": "src/app" },
   "assets": { "directory": "dist", "run_worker_first": ["/api/*"] },
   "ai": { "binding": "AI" },
-  // Wrangler finds these databases by name, and refuses to deploy if one exists outside the EU.
+  // Both were created in the Cloudflare dashboard with EU jurisdiction. The IDs aren't secret.
+  // They have to be here: the token that Workers Builds uses can't look databases up by name.
   "d1_databases": [
-    { "binding": "TEXT_DB", "database_name": "before-it-fades-text", "jurisdiction": "eu" },
-    { "binding": "RECORDINGS_DB", "database_name": "before-it-fades-recordings", "jurisdiction": "eu" }
+    {
+      "binding": "TEXT_DB",
+      "database_name": "before-it-fades-text",
+      "database_id": "f6a2ab42-1525-41ed-9cb9-f7605ca443bb"
+    },
+    {
+      "binding": "RECORDINGS_DB",
+      "database_name": "before-it-fades-recordings",
+      "database_id": "fd360261-27da-4ed8-a590-88849f54143c"
+    }
   ],
   "observability": { "enabled": true }
 }
