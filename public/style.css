@@ -125,6 +125,10 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 #dream .note { margin-top: 1.5rem; }
 #dream > .primary { margin: 2rem 0 0.75rem; }
 .transcript { font: 1.12rem/1.65 ui-serif, "New York", Georgia, serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+.picture { display: block; width: 100%; aspect-ratio: 1; margin: 1rem 0; border-radius: 1.4rem; background: var(--night-raised); object-fit: cover; }
+#dream .similar { margin-top: 2.5rem; }
+.similar:empty { display: none; }
+.similar .open { padding: 0.75rem 0; border-top: 1px solid var(--line); }
 .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 2rem; }
 .danger { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 audio { width: 100%; margin-top: 1.75rem; }

@@ -88,4 +88,16 @@ await withServer(8793, data, async (url) => {
     const id = await upload();
     await until("a new dream is tagged", async () => (await find(id))?.status === "tagged");
   });
+
+  await step("a picture never costs a recording", async () => {
+    assert.equal((await api("DELETE", "dreams")).status, 200);
+    await api("PUT", "settings", { keepRecordings: true });
+    const id = await upload();
+    await until("it's tagged", async () => (await find(id)).status === "tagged");
+    for (let i = 0; i < 9; i++) assert.equal((await start(36 * MB)).status, 200);
+    assert.equal((await start(13_499_940)).status, 200); // now fewer than 80 bytes are left
+    assert.equal((await api("POST", `dreams/${id}/picture`)).status, 507);
+    assert.ok(await hasAudio(id));
+    assert.equal((await find(id)).pictureBytes, 0);
+  });
 });

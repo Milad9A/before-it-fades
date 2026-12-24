@@ -1,15 +1,50 @@
 // The real server with a stand-in for Workers AI, which can't run offline.
 import worker from "../src/worker/index";
 
-const calls = { whisper: 0, gemma: 0 };
+interface Input {
+  audio: string;
+  messages: { content: string }[];
+  response_format?: object;
+  input: string[];
+  dimensions: number;
+  prompt: string;
+}
+
+const calls = { whisper: 0, gemma: 0, vectors: 0 };
+
+/** Four colored squares. */
+const PICTURE =
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGMQMcqzydvHwCVi1LPlNQAZqQSYBj+kdgAAAABJRU5ErkJggg==";
+
+/** Texts with the same words get similar vectors. */
+function vectorOf(text: string, dimensions: number): number[] {
+  const vector = Array.from({ length: dimensions }, () => 0.01);
+  for (const word of text.toLowerCase().match(/[a-z]{4,}/g) ?? []) {
+    const place = [...word].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % dimensions, 7);
+    vector[place]! += place % 2 ? 1 : -1;
+  }
+  return vector;
+}
 
 const AI = {
-  async run(model: string, input: { audio: string; messages: { content: string }[]; response_format?: object }) {
+  async run(model: string, input: Input) {
     // The first dream goes wrong in each step, so the tests cover a failure and the retry after it.
     if (model.includes("whisper")) {
       const bytes = atob(input.audio).length;
       if (++calls.whisper === 1) throw new Error("3040: Capacity temporarily exceeded, please try again.");
       return { text: ` I was flying over the sea with Anna. (${bytes} bytes) `, transcription_info: { language: "en" } };
+    }
+    if (model.includes("embedding")) {
+      calls.vectors += input.input.length;
+      return { data: input.input.map((text) => ({ embedding: vectorOf(text, input.dimensions) })) };
+    }
+    if (model.includes("flux")) {
+      if (input.prompt.includes("unpaintable")) throw new Error("3030: The prompt was refused.");
+      return { image: PICTURE };
+    }
+    if (input.messages[0]!.content.includes("to a painter")) {
+      const scene = `A pig flies a plane: ${input.messages[1]!.content}`;
+      return { choices: [{ message: { role: "assistant", content: JSON.stringify({ scene }) } }] };
     }
     if (input.messages[0]!.content.includes("monthly recap")) return recap(input.messages[1]!.content);
     const answer = {

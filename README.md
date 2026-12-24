@@ -1,9 +1,10 @@
 # Before It Fades
 
 Tap once after waking and talk: a dream journal for the iPhone Home Screen. The idea and the
-roadmap are in [the blueprint](Dream_app_blueprint_web_app.pdf). So far it has steps 2 and 4: passkey
+roadmap are in [the blueprint](Dream_app_blueprint_web_app.pdf). So far it has steps 2, 4 and 5: passkey
 login, recording, quick questions, automatic text, title and tags, a journal to search and edit, an
-export of everything, and patterns with a monthly recap. Step 3, letting friends in, comes later.
+export of everything, patterns with a monthly recap, similar dreams, and pictures of dreams. Step 3,
+letting friends in, comes later.
 
 ## How it works
 
@@ -31,7 +32,12 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
 - **Monthly recap.** Gemma writes it from the texts of the month (`src/worker/patterns.ts`): by itself
   the first time you look at a month that is over, or when you ask. Deleting a dream also deletes the
   recap of its month, which can then be written again.
-- **Export.** The phone builds a zip with every recording, `dreams.txt` to read and `dreams.json`
+- **Dreams like this one.** EmbeddingGemma turns each text into 256 numbers, once, the first time they
+  are needed. The server compares them and names up to three dreams that stand out (`src/worker/similar.ts`).
+- **Pictures.** Only drawn when you tap "Draw this dream": Gemma describes a scene without any names,
+  and FLUX.1 paints it (`src/worker/pictures.ts`). Pictures share the 450 MB with the recordings, but
+  no recording is ever deleted to make room for a picture.
+- **Export.** The phone builds a zip with every recording and picture, `dreams.txt` to read and `dreams.json`
   for other apps. Nothing extra is stored on the server.
 - **Login.** A passkey, created once with the `SETUP_CODE` secret from the Cloudflare dashboard.
   A used code never works again. To add a passkey later, set a new code of at least 16 characters.
@@ -43,8 +49,8 @@ to the address, so renaming the Worker or the account's workers.dev subdomain me
 
 ## Checking changes
 
-`npm ci && npm test` checks the types and runs six scripts side by side, with a stand-in for Workers
-AI: `capture`, `journal` and `patterns` use the whole app in a browser, `insights` checks the counting,
+`npm ci && npm test` checks the types and runs seven scripts side by side, with a stand-in for Workers
+AI: `capture`, `journal`, `patterns` and `extras` use the whole app in a browser, `insights` checks the counting,
 `storage` checks which recordings are deleted, and `upgrade` opens a database of the first version in
 the current one.
 The browser scripts need Playwright with Chromium installed on the machine.

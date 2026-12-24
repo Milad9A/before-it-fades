@@ -3,10 +3,12 @@ import * as auth from "./auth";
 import * as dreams from "./dreams";
 import { HttpError, json } from "./http";
 import { readPatterns, writeRecap } from "./patterns";
+import { deletePicture, drawPicture, readPicture } from "./pictures";
 import { readStorage, saveSettings } from "./recordings";
 import { ensureSchema } from "./schema";
+import { similarDreams } from "./similar";
 
-const DREAM_PATH = /^\/api\/dreams\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/(complete|process|answers|star|recording|parts\/(\d{1,3})))?$/;
+const DREAM_PATH = /^\/api\/dreams\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/(complete|process|answers|star|recording|picture|similar|parts\/(\d{1,3})))?$/;
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
@@ -78,6 +80,10 @@ async function handleLoggedIn(
     if (request.method === "PUT" && action === "answers") return dreams.saveAnswers(request, env, id);
     if (request.method === "PUT" && action === "star") return dreams.starDream(request, env, id);
     if (request.method === "DELETE" && action === "recording") return dreams.deleteRecording(env, id);
+    if (request.method === "GET" && action === "similar") return similarDreams(env, id);
+    if (request.method === "GET" && action === "picture") return readPicture(env, id);
+    if (request.method === "POST" && action === "picture") return drawPicture(env, ctx, id);
+    if (request.method === "DELETE" && action === "picture") return deletePicture(env, id);
     if (request.method === "PUT" && part) return dreams.savePart(request, env, id, Number(part));
     if (request.method === "GET" && part) return dreams.readPart(env, id, Number(part));
     if (request.method === "POST" && action === "complete") return dreams.finishUpload(env, ctx, id);

@@ -1,4 +1,4 @@
-// Which recordings are kept. A recording is never deleted automatically while its dream has no text,
+// Which recordings are kept, and how much room they and the pictures take. A recording is never deleted automatically while its dream has no text,
 // and never when it is starred.
 
 import type { StorageInfo } from "../shared";
@@ -29,9 +29,10 @@ export async function saveSettings(request: Request, env: Env): Promise<Response
 export async function readStorage(env: Env): Promise<Response> {
   const usage = await env.TEXT_DB.prepare(
     `SELECT COUNT(*) AS dreams, COALESCE(SUM(audio != 'deleted'), 0) AS recordings,
-       COALESCE(SUM(CASE WHEN audio != 'deleted' THEN ${STORED_SIZE} END), 0) AS recordingBytes
+       COALESCE(SUM(CASE WHEN audio != 'deleted' THEN ${STORED_SIZE} END), 0) AS recordingBytes,
+       COALESCE(SUM(picture_bytes > 0), 0) AS pictures, COALESCE(SUM(picture_bytes), 0) AS pictureBytes
      FROM dreams WHERE status != 'uploading'`,
-  ).run<Pick<StorageInfo, "dreams" | "recordings" | "recordingBytes">>();
+  ).run<Pick<StorageInfo, "dreams" | "recordings" | "recordingBytes" | "pictures" | "pictureBytes">>();
   return json({
     ...usage.results[0]!,
     recordingLimit: RECORDINGS_LIMIT,
@@ -59,14 +60,21 @@ export async function deleteTemporary(env: Env): Promise<void> {
   await deleteRecordings(env, results.map(({ id }) => id));
 }
 
+/** What recordings and pictures take up, without the recording of one dream. */
+async function usedBytes(env: Env, exceptId = ""): Promise<number> {
+  const used = await env.TEXT_DB.prepare(
+    `SELECT SUM(picture_bytes + CASE WHEN audio != 'deleted' AND id != ? THEN ${STORED_SIZE} ELSE 0 END) AS used FROM dreams`,
+  )
+    .bind(exceptId)
+    .first<number>("used");
+  return used ?? 0;
+}
+
+export const hasRoomFor = async (env: Env, bytes: number) => (await usedBytes(env)) + bytes <= RECORDINGS_LIMIT;
+
 /** Deletes the oldest recordings if a new one wouldn't fit any more. */
 export async function makeRoom(env: Env, id: string, audioBytes: number): Promise<void> {
-  const used = await env.TEXT_DB.prepare(
-    `SELECT COALESCE(SUM(${STORED_SIZE}), 0) AS used FROM dreams WHERE audio != 'deleted' AND id != ?`,
-  )
-    .bind(id)
-    .first<number>("used");
-  let excess = (used ?? 0) + storedSize(audioBytes) - RECORDINGS_LIMIT;
+  let excess = (await usedBytes(env, id)) + storedSize(audioBytes) - RECORDINGS_LIMIT;
   if (excess <= 0) return;
 
   const { results } = await env.TEXT_DB.prepare(

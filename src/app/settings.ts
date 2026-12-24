@@ -28,14 +28,15 @@ const keepSwitch = $<HTMLButtonElement>("keep-recordings");
 const deleteButton = $<HTMLButtonElement>("delete-everything");
 
 function showStorage(storage: StorageInfo): void {
-  const { dreams, recordings, recordingBytes, recordingLimit, textBytes, keepRecordings } = storage;
+  const { dreams, recordings, recordingBytes, pictures, pictureBytes, recordingLimit, textBytes, keepRecordings } = storage;
   const count = (number: number, one: string) => `${number} ${one}${number === 1 ? "" : "s"}`;
   $("storage-used").textContent =
-    `${count(recordings, "recording")}: ${formatSize(recordingBytes)} of ${formatSize(recordingLimit)}. ` +
+    `${count(recordings, "recording")}${pictures ? ` and ${count(pictures, "picture")}` : ""}: ` +
+    `${formatSize(recordingBytes + pictureBytes)} of ${formatSize(recordingLimit)}. ` +
     `Text of ${count(dreams, "dream")}: ${formatSize(textBytes)}.`;
   const bar = $<HTMLProgressElement>("storage-bar");
   bar.max = recordingLimit;
-  bar.value = recordingBytes;
+  bar.value = recordingBytes + pictureBytes;
   keepSwitch.disabled = false;
   keepSwitch.setAttribute("aria-checked", String(keepRecordings));
   $("keep-note").textContent = keepRecordings
@@ -160,7 +161,7 @@ async function buildExport(progress: (text: string) => void): Promise<{ file: Fi
   for (const [index, dream] of dreams.entries()) {
     progress(`Recording ${index + 1} of ${dreams.length}…`);
     const recorded = new Date(dream.recordedAt);
-    let recording: string | null = `recordings/${fileName(dream)}`;
+    let recording: string | null = `recordings/${baseName(dream)}.${/mp4/.test(dream.audioType) ? "m4a" : /webm/.test(dream.audioType) ? "webm" : "audio"}`;
     try {
       if (dream.audioParts === 0) throw new api.ApiError(404, "This recording was deleted.");
       await zip.add(recording, await api.downloadAudio(dream), recorded);
@@ -170,9 +171,15 @@ async function buildExport(progress: (text: string) => void): Promise<{ file: Fi
       recording = null;
       missing++;
     }
+    let picture: string | null = null;
+    if (dream.pictureBytes) {
+      const image = await api.downloadPicture(dream.id);
+      picture = `pictures/${baseName(dream)}.${image.type === "image/png" ? "png" : "jpg"}`;
+      await zip.add(picture, image, recorded);
+    }
     const { id, title, transcript, labels, vividness, lucid, starred, durationMs } = dream;
     const recordedAt = recorded.toISOString();
-    entries.push({ id, recordedAt, durationMs, title, transcript, labels, vividness, lucid, starred, recording });
+    entries.push({ id, recordedAt, durationMs, title, transcript, labels, vividness, lucid, starred, recording, picture });
     texts.push(readable(dream));
   }
   const now = new Date();
@@ -209,10 +216,9 @@ function readable(dream: Dream): string {
 const pad = (number: number) => String(number).padStart(2, "0");
 const isoDay = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
-function fileName(dream: Dream): string {
+function baseName(dream: Dream): string {
   const date = new Date(dream.recordedAt);
   const title = (dream.title ?? "Untitled dream").replace(/[\\/:*?"<>|\p{Cc}]/gu, "").trim();
-  const extension = /mp4/.test(dream.audioType) ? "m4a" : /webm/.test(dream.audioType) ? "webm" : "audio";
   // The start of the id keeps two dreams from the same minute apart.
-  return `${isoDay(date)} ${pad(date.getHours())}${pad(date.getMinutes())} ${title} ${dream.id.slice(0, 4)}.${extension}`;
+  return `${isoDay(date)} ${pad(date.getHours())}${pad(date.getMinutes())} ${title} ${dream.id.slice(0, 4)}`;
 }

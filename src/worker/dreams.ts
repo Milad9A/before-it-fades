@@ -35,6 +35,7 @@ interface DreamRow {
   audio_type: string;
   audio_bytes: number;
   audio: "kept" | "temporary" | "deleted";
+  picture_bytes: number;
   starred: number;
   vividness: number | null;
   lucid: number;
@@ -171,6 +172,7 @@ export async function editDream(request: Request, env: Env, id: string): Promise
         transcript.trim(),
         Date.now(),
       ),
+      env.TEXT_DB.prepare("DELETE FROM dream_vectors WHERE dream_id = ?").bind(id), // made from the old text
     );
   }
   await env.TEXT_DB.batch(statements);
@@ -197,20 +199,22 @@ export async function deleteRecording(env: Env, id: string): Promise<Response> {
 }
 
 export async function deleteEverything(env: Env): Promise<Response> {
-  await env.RECORDINGS_DB.prepare("DELETE FROM recording_parts").run();
+  await env.RECORDINGS_DB.batch(["recording_parts", "pictures"].map((table) => env.RECORDINGS_DB.prepare(`DELETE FROM ${table}`)));
   await env.TEXT_DB.batch(["dreams", "labels", "recaps"].map((table) => env.TEXT_DB.prepare(`DELETE FROM ${table}`)));
   return json({ deleted: true });
 }
 
 export async function deleteDream(env: Env, id: string): Promise<Response> {
-  // The audio goes first: if anything fails, the dream is still listed and can be deleted again.
-  await env.RECORDINGS_DB.prepare("DELETE FROM recording_parts WHERE dream_id = ?").bind(id).run();
+  // Audio and picture go first: if anything fails, the dream is still listed and can be deleted again.
+  await env.RECORDINGS_DB.batch(
+    ["recording_parts", "pictures"].map((table) => env.RECORDINGS_DB.prepare(`DELETE FROM ${table} WHERE dream_id = ?`).bind(id)),
+  );
   await env.TEXT_DB.batch([
     // A recap could still tell the story of a deleted dream, so it goes too. It can be written again.
     env.TEXT_DB.prepare(
       "DELETE FROM recaps WHERE EXISTS (SELECT 1 FROM dreams WHERE id = ? AND recorded_at >= from_at AND recorded_at < to_at)",
     ).bind(id),
-    env.TEXT_DB.prepare("DELETE FROM dreams WHERE id = ?").bind(id), // its label links go with it
+    env.TEXT_DB.prepare("DELETE FROM dreams WHERE id = ?").bind(id), // its label links and vector go with it
     removeUnusedLabels(env),
   ]);
   return json({ deleted: true });
@@ -280,6 +284,7 @@ export function toDream(row: DreamRow): Dream {
     audioType: row.audio_type,
     audioBytes: row.audio_bytes,
     audioParts: row.audio === "deleted" ? 0 : partCount(row.audio_bytes),
+    pictureBytes: row.picture_bytes,
     starred: row.starred === 1,
     vividness: row.vividness,
     lucid: row.lucid === 1,

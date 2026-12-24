@@ -27,6 +27,8 @@ export interface Dream {
   audioBytes: number;
   /** 0 when the recording has been deleted. */
   audioParts: number;
+  /** 0 when there is no picture. */
+  pictureBytes: number;
   /** Starred recordings are never deleted automatically. */
   starred: boolean;
   /** 1 (blurry) to 5 (like real life), or null if you didn't say. */
@@ -95,10 +97,20 @@ export interface PatternData {
 /** A recap needs a few dreams to be about something. */
 export const MIN_RECAP_DREAMS = 3;
 
+/** A dream that is about the same thing as another one. */
+export interface SimilarDream {
+  id: string;
+  recordedAt: number;
+  title: string | null;
+}
+
 export interface StorageInfo {
   dreams: number;
   recordings: number;
   recordingBytes: number;
+  pictures: number;
+  pictureBytes: number;
+  /** For recordings and pictures together. */
   recordingLimit: number;
   textBytes: number;
   keepRecordings: boolean;

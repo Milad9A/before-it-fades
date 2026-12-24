@@ -42,6 +42,11 @@ const TEXT_MIGRATIONS = [
       month TEXT PRIMARY KEY, from_at INTEGER NOT NULL, to_at INTEGER NOT NULL, created_at INTEGER NOT NULL,
       dreams INTEGER NOT NULL, text TEXT NOT NULL, strangest_id TEXT NOT NULL, why TEXT NOT NULL)`,
   ],
+  [
+    `ALTER TABLE dreams ADD COLUMN picture_bytes INTEGER NOT NULL DEFAULT 0`,
+    `CREATE TABLE dream_vectors (
+      dream_id TEXT PRIMARY KEY REFERENCES dreams (id) ON DELETE CASCADE, vector TEXT NOT NULL)`,
+  ],
 ];
 
 const RECORDINGS_MIGRATIONS = [
@@ -51,6 +56,7 @@ const RECORDINGS_MIGRATIONS = [
     `CREATE TABLE recording_parts (
       dream_id TEXT NOT NULL, part INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (dream_id, part))`,
   ],
+  [`CREATE TABLE pictures (dream_id TEXT PRIMARY KEY, data TEXT NOT NULL)`], // base64 text as well
 ];
 
 let ready = false;

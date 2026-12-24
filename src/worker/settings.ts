@@ -4,6 +4,9 @@ export const APP_NAME = "Before It Fades";
 export const TRANSCRIPTION_MODEL = "@cf/openai/whisper-large-v3-turbo";
 export const TAGGING_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 export const RECAP_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+export const SIMILARITY_MODEL = "@cf/google/embeddinggemma-2";
+export const SCENE_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+export const PICTURE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 
 export const SESSION_DAYS = 90;
 export const MIN_SETUP_CODE_LENGTH = 16;

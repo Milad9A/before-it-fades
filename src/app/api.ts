@@ -1,5 +1,5 @@
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import type { Answers, Dream, DreamEdit, Label, Passkey, PatternData, Recap, RecordingInfo, StorageInfo } from "../shared";
+import type { Answers, Dream, DreamEdit, Label, Passkey, PatternData, Recap, RecordingInfo, SimilarDream, StorageInfo } from "../shared";
 
 export class ApiError extends Error {
   /** Status 0 means the server couldn't be reached. */
@@ -115,8 +115,24 @@ export const finishUpload = (id: string): Promise<{ saved: boolean }> => post(`d
 export async function downloadAudio(dream: Dream): Promise<Blob> {
   const parts: BlobPart[] = [];
   for (let part = 0; part < dream.audioParts; part++) {
-    const base64 = await (await call("GET", `dreams/${dream.id}/parts/${part}`)).text();
-    parts.push(Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)));
+    parts.push(fromBase64(await (await call("GET", `dreams/${dream.id}/parts/${part}`)).text()));
   }
   return new Blob(parts, { type: dream.audioType });
+}
+
+const fromBase64 = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+
+export const drawPicture = (id: string): Promise<Dream> => post(`dreams/${id}/picture`);
+
+export async function deletePicture(id: string): Promise<Dream> {
+  return (await call("DELETE", `dreams/${id}/picture`)).json();
+}
+
+export async function downloadPicture(id: string): Promise<Blob> {
+  const base64 = await (await call("GET", `dreams/${id}/picture`)).text();
+  return new Blob([fromBase64(base64)], { type: base64.startsWith("iVBOR") ? "image/png" : "image/jpeg" });
+}
+
+export async function similarDreams(id: string): Promise<{ dreams: SimilarDream[]; more: boolean }> {
+  return (await call("GET", `dreams/${id}/similar`)).json();
 }

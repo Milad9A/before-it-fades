@@ -15,15 +15,24 @@ const GROUPS: { heading: string; kinds: LabelKind[]; add: string }[] = [
 let dream: Dream | undefined;
 let editing = false;
 let cameFrom: View = "journal";
+/** The dreams that led to this one, through "Dreams like this one". */
+let trail: Dream[] = [];
 let player: HTMLAudioElement | undefined;
+const drawing = new Set<string>();
 
 export function openDream(next: Dream, from: View = "journal"): void {
-  dream = next;
   cameFrom = from;
+  trail = [];
+  showDream(next);
+}
+
+function showDream(next: Dream): void {
+  dream = next;
   editing = false;
   closePlayer();
   render();
   show("dream");
+  scrollTo(0, 0);
 }
 
 /** The server has news about this dream. Never touches a dream that is being edited. */
@@ -39,6 +48,8 @@ function closePlayer(): void {
 }
 
 function close(): void {
+  const previous = trail.pop();
+  if (previous) return showDream(previous);
   dream = undefined;
   closePlayer();
   show(cameFrom);
@@ -74,12 +85,13 @@ function renderReader(dream: Dream): HTMLElement[] {
   });
   const parts = [
     element("header", "", "", [
-      button(cameFrom === "patterns" ? "‹ Patterns" : "‹ Dreams", "quiet", close),
+      button(trail.length ? "‹ Back" : cameFrom === "patterns" ? "‹ Patterns" : "‹ Dreams", "quiet", close),
       element("div", "", "", [star, button("Edit", "quiet", startEditing)]),
     ]),
     element("p", "when", details.join(" · ")),
     element("h1", "", headline(dream)),
   ];
+  if (dream.pictureBytes) parts.push(pictureOf(dream));
   if (dream.transcript) parts.push(element("p", "transcript", dream.transcript));
   if (impression.length) parts.push(element("p", "note", impression.join(" · ")));
   for (const { heading, kinds } of GROUPS) {
@@ -97,6 +109,21 @@ function renderReader(dream: Dream): HTMLElement[] {
     if (dream.error) parts.push(element("p", "note", `${dream.transcript ? "No title and tags" : "No text"} yet: ${dream.error}`));
     actions.append(button("Try again", "quiet", () => void carryOn(dream.id, dream)));
   }
+  if (dream.transcript) {
+    const draw = button(dream.pictureBytes ? "Draw it again" : "Draw this dream", "quiet", () => void drawPicture(dream.id));
+    if (drawing.has(dream.id)) {
+      draw.textContent = "Drawing…";
+      draw.disabled = true;
+    }
+    actions.append(draw);
+  }
+  if (dream.pictureBytes) {
+    actions.append(
+      button("Delete picture", "quiet", (node) =>
+        confirmTap(node, "Tap again to delete the picture", () => change(() => api.deletePicture(dream.id))),
+      ),
+    );
+  }
   if (hasRecording && dream.transcript) {
     actions.append(
       button("Delete recording", "quiet", (node) =>
@@ -112,13 +139,98 @@ function renderReader(dream: Dream): HTMLElement[] {
       confirmTap(node, "Tap again to delete for good", () =>
         change(async () => {
           await api.deleteDream(dream.id);
+          trail = trail.filter(({ id }) => id !== dream.id);
           close();
         }),
       ),
     ),
   );
-  parts.push(actions, status);
+  // Comes last, so that nothing moves away under a finger when it appears.
+  parts.push(actions, status, similar);
+  void loadSimilar(dream);
   return parts;
+}
+
+// ---- The picture ----
+
+const picture = document.createElement("img");
+picture.className = "picture";
+let shownPicture = "";
+
+function pictureOf({ id, title, pictureBytes }: Dream): HTMLElement {
+  picture.alt = title ? `A picture of “${title}”` : "A picture of this dream";
+  const key = `${id}:${pictureBytes}`;
+  if (key !== shownPicture) {
+    shownPicture = key;
+    URL.revokeObjectURL(picture.src);
+    picture.removeAttribute("src");
+    api.downloadPicture(id).then(
+      (blob) => {
+        if (shownPicture === key) picture.src = URL.createObjectURL(blob);
+      },
+      () => {
+        if (shownPicture === key) shownPicture = ""; // tried again the next time the dream is shown
+      },
+    );
+  }
+  return picture;
+}
+
+async function drawPicture(id: string): Promise<void> {
+  drawing.add(id);
+  if (!editing) render();
+  let problem = "";
+  try {
+    replaceDream(id, await api.drawPicture(id));
+  } catch (error) {
+    problem = messageOf(error);
+  }
+  drawing.delete(id);
+  // This takes a while, so by now another dream may be open, or this one is being edited.
+  if (dream?.id !== id) return;
+  if (!editing) render();
+  if (problem) status.textContent = problem;
+}
+
+// ---- Dreams like this one ----
+
+const similar = element("section", "similar");
+let comparedText = "";
+
+async function loadSimilar({ id, transcript }: Dream): Promise<void> {
+  const key = `${id}:${transcript}`;
+  if (key === comparedText) return;
+  comparedText = key;
+  similar.replaceChildren();
+  if (!transcript) return;
+  try {
+    let answer = await api.similarDreams(id);
+    // The first time, the server may need a few rounds to read all the older dreams.
+    while (answer.more && comparedText === key) answer = await api.similarDreams(id);
+    if (comparedText !== key || answer.dreams.length === 0) return;
+    similar.replaceChildren(
+      element("h2", "", "Dreams like this one"),
+      ...answer.dreams.map(({ id, recordedAt, title }) => {
+        const open = button("", "open", () => void openSimilar(id));
+        open.append(element("span", "when", formatDate(recordedAt)), element("span", "headline", title ?? "Untitled dream"));
+        return open;
+      }),
+    );
+  } catch {
+    if (comparedText === key) comparedText = ""; // only an extra, so it just isn't there this time
+  }
+}
+
+async function openSimilar(id: string): Promise<void> {
+  const from = dream;
+  try {
+    const next = await api.readDream(id);
+    if (!from || dream?.id !== from.id) return;
+    trail.push(from);
+    showDream(next);
+  } catch (error) {
+    status.textContent = messageOf(error);
+  }
 }
 
 async function listen(dream: Dream, node: HTMLButtonElement): Promise<void> {
