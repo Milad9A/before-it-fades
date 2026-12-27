@@ -1,10 +1,10 @@
 # Before It Fades
 
 Tap once after waking and talk: a dream journal for the iPhone Home Screen. The idea and the
-roadmap are in [the blueprint](Dream_app_blueprint_web_app.pdf). So far it has steps 2, 4 and 5: passkey
-login, recording, quick questions, automatic text, title and tags, a journal to search and edit, an
-export of everything, patterns with a monthly recap, similar dreams, and pictures of dreams. Step 3,
-letting friends in, comes later.
+roadmap are in [the blueprint](Dream_app_blueprint_web_app.pdf). So far it has steps 2, 4 and 5:
+recording, quick questions, automatic text, title and tags, a journal to search and edit, an export of
+everything, patterns with a monthly recap, similar dreams, and pictures of dreams. There is one account,
+with a profile. Step 3, letting friends in, comes later.
 
 ## How it works
 
@@ -39,18 +39,25 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
   no recording is ever deleted to make room for a picture.
 - **Export.** The phone builds a zip with every recording and picture, `dreams.txt` to read and `dreams.json`
   for other apps. Nothing extra is stored on the server.
-- **Login.** A passkey, created once with the `SETUP_CODE` secret from the Cloudflare dashboard.
-  A used code never works again. To add a passkey later, set a new code of at least 16 characters.
+- **Login.** An email address and a password, and optionally a passkey, which the iPhone shows as Face ID.
+  A password has to be slow to check, which doesn't fit into the free plan's 10 ms, so the phone does the
+  slow part (`src/app/password.ts`) and the server only gets and hashes the result (`src/worker/password.ts`).
+  After ten wrong passwords in 15 minutes the server stops checking them; Face ID still works then.
+- **Registering.** Only with the `SETUP_CODE` secret from the Cloudflare dashboard, of at least 16 characters.
+  A code works once. The app never sends mail, so after forgetting the password you log in with Face ID and
+  set a new one, or use a new setup code. That keeps the dreams and logs out every device.
+- **Profile.** A name and a picture: one of twelve animals (`public/animal-*.svg`), or your own photo, which
+  the phone makes small and square before it is sent.
 
 ## Deploying
 
-Every push to `master` is deployed by Workers Builds with `npx wrangler deploy`. The passkey belongs
-to the address, so renaming the Worker or the account's workers.dev subdomain means registering again.
+Every push to `master` is deployed by Workers Builds with `npx wrangler deploy`. Passkeys belong
+to the address, so after renaming the Worker or the account's workers.dev subdomain only the password still works.
 
 ## Checking changes
 
-`npm ci && npm test` checks the types and runs seven scripts side by side, with a stand-in for Workers
-AI: `capture`, `journal`, `patterns` and `extras` use the whole app in a browser, `insights` checks the counting,
+`npm ci && npm test` checks the types and runs eight scripts side by side, with a stand-in for Workers
+AI: `account`, `capture`, `journal`, `patterns` and `extras` use the whole app in a browser, `insights` checks the counting,
 `storage` checks which recordings are deleted, and `upgrade` opens a database of the first version in
 the current one.
 The browser scripts need Playwright with Chromium installed on the machine.

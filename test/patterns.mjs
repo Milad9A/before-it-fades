@@ -87,7 +87,7 @@ const test = async ({ url, data, open }) => {
   await step("without any allowance left it says so, and works later", async () => {
     await goBack(monthName(2));
     await card.getByText("Today’s free AI allowance is used up.").waitFor();
-    await call(url, "PATCH", `dreams/${before[0].id}`, { transcript: "Something nice." });
+    await api(page, "PATCH", `dreams/${before[0].id}`, { transcript: "Something nice." });
     await tap(page, "Write my recap");
     await card.getByText("You told 6 dreams and kept flying.").waitFor();
     assert.equal(await card.getByText("Strangest dream").count(), 0, "the AI named a dream that doesn't exist");
@@ -150,7 +150,7 @@ const test = async ({ url, data, open }) => {
 
   await step("recaps are in the export, and gone after deleting everything", async () => {
     await tap(page, "Dreams");
-    await tap(page, "Settings");
+    await tap(page, "Profile and settings");
     await tap(page, "Export everything");
     const download = page.waitForEvent("download");
     await tap(page, "Save the file");

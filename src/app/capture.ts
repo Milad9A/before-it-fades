@@ -1,5 +1,3 @@
-import { login } from "./api";
-import { describeLoginError, enter } from "./login";
 import { $, formatDuration } from "./dom";
 import { refreshJournal } from "./journal";
 import { ask } from "./prompts";
@@ -117,17 +115,5 @@ function explain(problem?: SyncProblem): string {
 
 function retryAction(problem?: SyncProblem): { label: string; run: () => void } {
   if (problem !== "login") return { label: "Try again", run: () => (report("Saving…"), void syncAndReport(true)) };
-  return {
-    label: "Log in with Face ID",
-    run: async () => {
-      actionButton.disabled = true;
-      try {
-        await enter(login);
-      } catch (error) {
-        $("capture-status").textContent = describeLoginError(error);
-      } finally {
-        actionButton.disabled = false;
-      }
-    },
-  };
+  return { label: "Log in", run: () => show("login") };
 }

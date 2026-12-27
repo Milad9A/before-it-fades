@@ -1,6 +1,6 @@
 // Opens the database of the first version, with dreams in it, in the current version of the app.
 import assert from "node:assert/strict";
-import { call, makeDataDir, names, seedVersion1, step, until, withServer } from "./harness.mjs";
+import { call, EMAIL, makeDataDir, names, OLD_PASSKEY, seedVersion1, step, until, withServer } from "./harness.mjs";
 
 const [DREAM, SILENT, FAILED, STUCK] = Array.from({ length: 4 }, () => crypto.randomUUID());
 const AUDIO = Buffer.from("not really audio, but it has to survive");
@@ -28,6 +28,22 @@ await withServer(8791, data, async (url) => {
     assert.deepEqual([old.title, old.labels, old.retry], [null, [], true]);
     assert.deepEqual([old.starred, old.vividness, old.lucid, old.audioParts], [false, null, false, 1]);
     assert.equal(silent.retry, false, "there is nothing to tag without a text");
+  });
+
+  await step("an account from before there were passwords gets one, and stays logged in", async () => {
+    const { body: before } = await call(url, "GET", "profile");
+    const passkey = { id: OLD_PASSKEY, createdAt: before.passkeys[0].createdAt, current: true };
+    assert.deepEqual(before, { name: "", picture: "owl", email: null, needsPassword: false, passkeys: [passkey] });
+    const login = { email: EMAIL, key: "k".repeat(43) };
+    const logIn = () => call(url, "POST", "login", login);
+    assert.match((await logIn()).body.error, /no password yet/);
+    assert.match((await call(url, "DELETE", `passkeys/${OLD_PASSKEY}`)).body.error, /only way to log in/);
+    const { body: after } = await call(url, "PUT", "profile/login", login);
+    assert.deepEqual(after, { ...before, email: EMAIL, needsPassword: true });
+    assert.equal((await call(url, "GET", "session")).status, 200);
+    assert.equal((await logIn()).status, 200);
+    assert.deepEqual((await call(url, "DELETE", `passkeys/${OLD_PASSKEY}`)).body.passkeys, []);
+    assert.equal((await call(url, "GET", "session")).status, 200);
   });
 
   await step("the recording is unchanged", async () => {

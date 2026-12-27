@@ -160,7 +160,7 @@ const test = async ({ url, data, open }) => {
   });
 
   await step("the export holds every dream and recording", async () => {
-    await tap(page, "Settings");
+    await tap(page, "Profile and settings");
     await tap(page, "Export everything");
     const download = page.waitForEvent("download");
     await tap(page, "Save the file");
@@ -189,22 +189,6 @@ const test = async ({ url, data, open }) => {
     assert.equal((await api(page, "GET", "settings")).body.recordings, 1, "existing recordings stay");
   });
 
-  await step("another device's passkey can be removed, and is logged out", async () => {
-    assert.equal((await call(url, "GET", "session")).status, 200);
-    const [other, mine] = (await api(page, "GET", "passkeys")).body.passkeys;
-    assert.deepEqual([other.id, other.current, mine.current], [OLD_PASSKEY, false, true]);
-    assert.equal((await api(page, "DELETE", `passkeys/${mine.id}`)).status, 409, "you can't lock yourself out");
-    // This login is from before the app remembered which passkey was used.
-    assert.equal((await call(url, "DELETE", `passkeys/${mine.id}`)).status, 409);
-    assert.equal(await page.locator("#passkeys li").count(), 2);
-    await tap(page, "Remove");
-    await tap(page, "Tap again to remove");
-    await until("it's gone", async () => (await page.locator("#passkeys li").count()) === 1);
-    await shot(page, "passkeys");
-    assert.equal((await call(url, "GET", "session")).status, 401);
-    assert.equal((await api(page, "GET", "session")).status, 200);
-  });
-
   await step("deleting everything also clears what is still waiting on the phone", async () => {
     await tap(page, "‹ Dreams");
     await tap(page, "Record");
@@ -212,13 +196,13 @@ const test = async ({ url, data, open }) => {
     await recordFor(page, 1200, ["Friend"]);
     await until("it waits", async () => (await stored(page)).recordings === 1);
     await tap(page, "Dreams");
-    await tap(page, "Settings");
+    await tap(page, "Profile and settings");
     await tap(page, "Delete everything");
     await tap(page, "Tap again: every dream is gone for good");
     await page.getByText("Everything is deleted.").waitFor();
     await page.unroute("**/complete");
     assert.deepEqual(await stored(page), { recordings: 0, chunks: 0 });
-    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ["has-logged-in"]);
+    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).sort()), ["has-logged-in", "profile"]);
     assert.deepEqual((await api(page, "GET", "labels")).body.labels, []);
     await tap(page, "‹ Dreams");
     await page.getByText("No dreams yet.").waitFor();

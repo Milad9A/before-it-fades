@@ -55,6 +55,24 @@ export interface Passkey {
   current: boolean;
 }
 
+/** Your account, as the app shows it. */
+export interface Profile {
+  name: string;
+  /** One of the animals, or a photo as base64 text. */
+  picture: string;
+  /** Null until there is a password. */
+  email: string | null;
+  /** Changing how you log in takes your current password. */
+  needsPassword: boolean;
+  passkeys: Passkey[];
+}
+
+/** The pictures to choose from: public/animal-<name>.svg. */
+export const ANIMALS = ["owl", "cat", "fox", "rabbit", "bear", "panda", "koala", "penguin", "dog", "sheep", "hedgehog", "frog"];
+export const MAX_NAME = 40;
+/** Of a photo as base64 text. The app makes photos small, about a third of this. */
+export const MAX_PHOTO = 150_000;
+
 /** What was tapped right after recording. */
 export interface Answers {
   labels: Label[];
@@ -144,3 +162,6 @@ export function tidyLabel(name: string): string {
 }
 
 export const labelKey = ({ kind, name }: Label) => `${kind}:${name.toLocaleLowerCase()}`;
+
+export const tidyEmail = (email: string) => email.trim().toLowerCase();
+export const isEmail = (email: string) => email.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(email.trim());

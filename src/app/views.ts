@@ -1,6 +1,6 @@
 import { $ } from "./dom";
 
-const VIEWS = ["login", "capture", "prompts", "journal", "patterns", "dream", "settings"] as const;
+const VIEWS = ["login", "capture", "prompts", "journal", "patterns", "dream", "settings", "profile"] as const;
 export type View = (typeof VIEWS)[number];
 const TABS: View[] = ["capture", "journal", "patterns"];
 

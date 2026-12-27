@@ -1,8 +1,10 @@
-import { MAX_VIVIDNESS, type Dream, type LabelKind, type Passkey, type StorageInfo } from "../shared";
+import { MAX_VIVIDNESS, type Dream, type LabelKind, type StorageInfo } from "../shared";
+import { forgetLabels } from "./answers";
 import * as api from "./api";
-import { $, button, confirmTap, element, formatDate, formatSize, messageOf } from "./dom";
+import { $, confirmTap, formatDate, formatSize, messageOf } from "./dom";
 import { clearJournal } from "./journal";
 import { clearPatterns } from "./patterns";
+import { forgetProfile, refreshProfile } from "./profile";
 import { eraseEverything, listWaiting } from "./sync";
 import { onShow, setKnown, show } from "./views";
 import { Zip } from "./zip";
@@ -16,6 +18,8 @@ $("logout").addEventListener("click", async () => {
   try {
     await api.logout();
     setKnown(false);
+    forgetProfile();
+    forgetLabels();
     location.reload();
   } catch (error) {
     status.textContent = messageOf(error);
@@ -71,33 +75,6 @@ deleteButton.onclick = () =>
     }
   });
 
-// ---- Passkeys ----
-
-function showPasskeys(passkeys: Passkey[]): void {
-  $("passkeys").replaceChildren(
-    ...passkeys.map(({ id, createdAt, current }) => {
-      const added = new Date(createdAt).toLocaleDateString(undefined, { dateStyle: "medium" });
-      const row = element("li", "", "", [element("span", "note", `Added ${added}${current ? " · in use here" : ""}`)]);
-      if (!current) {
-        row.append(
-          button("Remove", "quiet", (node) =>
-            confirmTap(node, "Tap again to remove", () => changePasskeys(() => api.removePasskey(id))),
-          ),
-        );
-      }
-      return row;
-    }),
-  );
-}
-
-async function changePasskeys(work: () => Promise<Passkey[]>): Promise<void> {
-  try {
-    showPasskeys(await work());
-  } catch (error) {
-    $("passkeys").replaceChildren(element("li", "note", messageOf(error)));
-  }
-}
-
 // ---- Export: a zip with every recording, a text file to read and a JSON file for other apps ----
 
 function resetExport(): void {
@@ -108,7 +85,7 @@ function resetExport(): void {
 
 onShow("settings", () => {
   void changeStorage(api.readStorage);
-  void changePasskeys(api.listPasskeys);
+  void refreshProfile();
   if (!exportButton.disabled) {
     resetExport();
     status.textContent = "";

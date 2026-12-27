@@ -66,4 +66,10 @@ export function formatDate(time: number): string {
   });
 }
 
+/** Shows a message under a form, also when it would be further down than the screen. */
+export function tell(node: HTMLElement, message: string): void {
+  node.textContent = message;
+  if (message) node.scrollIntoView({ block: "nearest" });
+}
+
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

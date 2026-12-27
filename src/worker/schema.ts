@@ -47,6 +47,14 @@ const TEXT_MIGRATIONS = [
     `CREATE TABLE dream_vectors (
       dream_id TEXT PRIMARY KEY REFERENCES dreams (id) ON DELETE CASCADE, vector TEXT NOT NULL)`,
   ],
+  [
+    // The one account. Email, salt and hash are empty until there is a password.
+    `CREATE TABLE account (
+      id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL DEFAULT '', picture TEXT NOT NULL DEFAULT 'owl',
+      email TEXT, salt TEXT, hash TEXT)`,
+    `INSERT INTO account (id) VALUES (1)`,
+    `CREATE TABLE login_attempts (address TEXT NOT NULL, at INTEGER NOT NULL)`,
+  ],
 ];
 
 const RECORDINGS_MIGRATIONS = [

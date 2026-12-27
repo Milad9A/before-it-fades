@@ -2,7 +2,7 @@
 // Uses the Playwright that is installed on the machine, so the project doesn't depend on it.
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { CODE, makeDataDir, withServer } from "./harness.mjs";
+import { CODE, EMAIL, makeDataDir, PASSWORD, withServer } from "./harness.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const shots = process.env.SCREENSHOTS;
@@ -27,8 +27,20 @@ export async function withApp(port, test, prepare = () => {}) {
 export async function register(page) {
   await page.getByText("First time here").click();
   await page.fill("#setup-code", CODE);
-  await tap(page, "Create passkey");
-  await page.locator("#capture-title", { hasText: "Tap and talk" }).waitFor();
+  await page.fill("#register-email", EMAIL);
+  await page.fill("#register-password", PASSWORD);
+  await tap(page, "Save and log in");
+  const ready = page.locator("#capture-title", { hasText: "Tap and talk" });
+  const offer = page.getByRole("button", { name: "Not now" }); // Face ID, unless the account already has a passkey
+  await ready.or(offer).filter({ visible: true }).waitFor();
+  if (await offer.isVisible()) await offer.click();
+  await ready.waitFor();
+}
+
+export async function logIn(page, email = EMAIL, password = PASSWORD) {
+  await page.fill("#login-email", email);
+  await page.fill("#login-password", password);
+  await tap(page, "Log in");
 }
 
 async function openPage(context, url, addToLog) {
@@ -68,7 +80,8 @@ export function api(page, method, path, body) {
   return page.evaluate(
     async ([method, path, body]) => {
       const response = await fetch(`/api/${path}`, { method, body: body && JSON.stringify(body) });
-      return { status: response.status, body: await response.json() };
+      const isJson = response.headers.get("content-type")?.includes("json");
+      return { status: response.status, body: await (isJson ? response.json() : response.text()) };
     },
     [method, path, body],
   );

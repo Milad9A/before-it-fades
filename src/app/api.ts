@@ -1,5 +1,5 @@
-import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
-import type { Answers, Dream, DreamEdit, Label, Passkey, PatternData, Recap, RecordingInfo, SimilarDream, StorageInfo } from "../shared";
+import { startAuthentication, startRegistration, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
+import type { Answers, Dream, DreamEdit, Label, PatternData, Profile, Recap, RecordingInfo, SimilarDream, StorageInfo } from "../shared";
 
 export class ApiError extends Error {
   /** Status 0 means the server couldn't be reached. */
@@ -24,14 +24,22 @@ async function call(method: string, path: string, body?: string, type = "applica
 
 const post = async (path: string, data: unknown = {}) => (await call("POST", path, JSON.stringify(data))).json();
 
-export async function register(code: string): Promise<void> {
-  const optionsJSON = await post("register/options", { code });
-  await post("register/verify", { code, response: await startRegistration({ optionsJSON }) });
-}
+// A key is what src/app/password.ts makes of the password.
+export const register = (code: string, email: string, key: string) => post("register", { code, email, key });
+export const login = (email: string, key: string) => post("login", { email, key });
 
-export async function login(): Promise<void> {
+export async function loginWithFaceId(): Promise<void> {
   const optionsJSON = await post("login/options");
   await post("login/verify", { response: await startAuthentication({ optionsJSON }) });
+}
+
+/** What to tell somebody after a login, or a passkey, that didn't work. */
+export function describeError(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  const name = (error as { name?: string }).name;
+  if (name === "InvalidStateError") return "This phone already has a passkey for the app.";
+  if (name === "NotAllowedError" || name === "AbortError") return "Cancelled. Tap to try again.";
+  return `That didn’t work (${name ?? "unknown error"}).`;
 }
 
 export const logout = () => post("logout");
@@ -97,12 +105,27 @@ export async function setKeepRecordings(keepRecordings: boolean): Promise<Storag
   return (await call("PUT", "settings", JSON.stringify({ keepRecordings }))).json();
 }
 
-export async function listPasskeys(): Promise<Passkey[]> {
-  return (await (await call("GET", "passkeys")).json()).passkeys;
+export async function readProfile(): Promise<Profile> {
+  return (await call("GET", "profile")).json();
 }
 
-export async function removePasskey(id: string): Promise<Passkey[]> {
-  return (await (await call("DELETE", `passkeys/${id}`)).json()).passkeys;
+export async function saveProfile(change: { name?: string; picture?: string }): Promise<Profile> {
+  return (await call("PATCH", "profile", JSON.stringify(change))).json();
+}
+
+/** The current key is only needed when the profile says so. */
+export async function changeLogin(email: string, key: string, currentKey?: string): Promise<Profile> {
+  return (await call("PUT", "profile/login", JSON.stringify({ email, key, currentKey }))).json();
+}
+
+export const prepareFaceId = (currentKey?: string): Promise<PublicKeyCredentialCreationOptionsJSON> =>
+  post("passkeys/options", { currentKey });
+
+export const addFaceId = async (optionsJSON: PublicKeyCredentialCreationOptionsJSON): Promise<Profile> =>
+  post("passkeys", { response: await startRegistration({ optionsJSON }) });
+
+export async function removePasskey(id: string): Promise<Profile> {
+  return (await call("DELETE", `passkeys/${id}`)).json();
 }
 
 export async function startUpload(id: string, info: RecordingInfo): Promise<{ saved: boolean }> {
@@ -120,7 +143,7 @@ export async function downloadAudio(dream: Dream): Promise<Blob> {
   return new Blob(parts, { type: dream.audioType });
 }
 
-const fromBase64 = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+export const fromBase64 = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 
 export const drawPicture = (id: string): Promise<Dream> => post(`dreams/${id}/picture`);
 

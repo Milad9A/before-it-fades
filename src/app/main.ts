@@ -1,7 +1,9 @@
 import * as api from "./api";
 import { isBusy, syncAndReport, syncIfIdle } from "./capture";
 import { $ } from "./dom";
+import "./login";
 import "./patterns";
+import { refreshProfile } from "./profile";
 import "./settings";
 import { currentView, isKnown, setKnown, show } from "./views";
 
@@ -11,12 +13,14 @@ async function start(): Promise<void> {
 
   if (isKnown()) {
     show("capture");
+    void refreshProfile();
     return syncAndReport();
   }
   try {
     await api.checkSession();
     setKnown(true);
     show("capture");
+    void refreshProfile();
   } catch {
     show("login");
   }

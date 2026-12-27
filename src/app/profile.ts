@@ -1,0 +1,265 @@
+// Your name and picture, and how you log in.
+
+import { ANIMALS, type Passkey, type Profile } from "../shared";
+import * as api from "./api";
+import { $, button, confirmTap, element, messageOf, tell } from "./dom";
+import { deriveKey } from "./password";
+import { onShow, show } from "./views";
+
+type Shown = Pick<Profile, "name" | "picture" | "email">;
+
+/** Kept on the phone, so your picture is there at once and without a connection. */
+const KEPT = "profile";
+let shown: Shown = { name: "", picture: ANIMALS[0]!, email: null, ...JSON.parse(localStorage.getItem(KEPT) ?? "{}") };
+let profile: Profile | undefined;
+
+const nameInput = $<HTMLInputElement>("name");
+const photoInput = $<HTMLInputElement>("photo");
+const status = $("profile-status");
+const loginForm = $<HTMLFormElement>("change-login");
+const faceIdForm = $<HTMLFormElement>("face-id-form");
+const value = (id: string) => $<HTMLInputElement>(id).value;
+
+$("open-profile").addEventListener("click", () => show("profile"));
+$("close-profile").addEventListener("click", () => show("settings"));
+
+onShow("profile", () => {
+  status.textContent = "";
+  closeForms();
+  void refreshProfile().then((problem) => (status.textContent = problem ?? ""));
+});
+
+/** Returns what went wrong, if anything did. */
+export async function refreshProfile(): Promise<string | undefined> {
+  try {
+    showProfile(await api.readProfile());
+  } catch (error) {
+    return messageOf(error);
+  }
+}
+
+export const forgetProfile = () => localStorage.removeItem(KEPT);
+
+function showProfile(next: Profile): void {
+  profile = next;
+  shown = { name: next.name, picture: next.picture, email: next.email };
+  localStorage.setItem(KEPT, JSON.stringify(shown));
+  render();
+}
+
+// ---- Name and picture ----
+
+let photo: { picture: string; url: string } | undefined;
+
+function pictureUrl(picture: string): string {
+  if (ANIMALS.includes(picture)) return `/animal-${picture}.svg`;
+  if (photo?.picture !== picture) {
+    if (photo) URL.revokeObjectURL(photo.url);
+    photo = { picture, url: URL.createObjectURL(new Blob([api.fromBase64(picture)], { type: "image/jpeg" })) };
+  }
+  return photo.url;
+}
+
+const animals = ANIMALS.map((animal) => {
+  const image = element("img") as HTMLImageElement;
+  image.src = pictureUrl(animal);
+  image.alt = "";
+  const node = button("", "animal", () => void save({ picture: animal }));
+  node.setAttribute("aria-label", animal[0]!.toUpperCase() + animal.slice(1));
+  node.append(image);
+  return node;
+});
+$("animals").append(...animals);
+
+function render(): void {
+  const { name, picture, email } = shown;
+  for (const image of document.querySelectorAll<HTMLImageElement>("img.avatar")) image.src = pictureUrl(picture);
+  $("profile-name").textContent = name || "Your profile";
+  $("profile-email").textContent = email ?? "Name, picture and login";
+  if (document.activeElement !== nameInput) nameInput.value = name;
+  for (const [index, node] of animals.entries()) node.setAttribute("aria-pressed", String(ANIMALS[index] === picture));
+  if (profile) renderLogin(profile);
+}
+
+async function save(change: { name?: string; picture?: string }): Promise<void> {
+  try {
+    showProfile(await api.saveProfile(change));
+    status.textContent = "Saved.";
+  } catch (error) {
+    status.textContent = messageOf(error);
+  }
+}
+
+nameInput.addEventListener("change", () => void save({ name: nameInput.value }));
+$<HTMLFormElement>("name-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  nameInput.blur(); // closes the keyboard, and saves
+});
+
+$("choose-photo").addEventListener("click", () => photoInput.click());
+photoInput.addEventListener("change", async () => {
+  const file = photoInput.files?.[0];
+  photoInput.value = ""; // so the same photo can be chosen again
+  if (!file) return;
+  status.textContent = "Saving…";
+  try {
+    await save({ picture: await shrink(file) });
+  } catch {
+    status.textContent = "This picture can’t be opened. Please try another one.";
+  }
+});
+
+/** The middle of the photo as a small square. Drawing it anew also leaves out where and when it was taken. */
+async function shrink(file: File): Promise<string> {
+  const SIDE = 384;
+  const image = new Image();
+  image.src = URL.createObjectURL(file);
+  try {
+    await image.decode();
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const crop = Math.min(width, height);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = SIDE;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#0f141e"; // behind pictures that are partly see-through
+    context.fillRect(0, 0, SIDE, SIDE);
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, (width - crop) / 2, (height - crop) / 2, crop, crop, 0, 0, SIDE, SIDE);
+    return canvas.toDataURL("image/jpeg", 0.85).split(",")[1]!;
+  } finally {
+    URL.revokeObjectURL(image.src);
+  }
+}
+
+// ---- Email and password ----
+
+const openLoginForm = $<HTMLButtonElement>("open-change-login");
+
+function closeForms(): void {
+  loginForm.hidden = faceIdForm.hidden = true;
+  loginForm.reset();
+  faceIdForm.reset();
+  $("login-change-status").textContent = $("face-id-status").textContent = "";
+  addFaceIdButton.hidden = false;
+  addFaceIdButton.textContent = "Add Face ID";
+  addFaceIdButton.onclick = () => void startAddingFaceId();
+}
+
+function renderLogin({ email, needsPassword, passkeys }: Profile): void {
+  $("current-email").textContent = email ?? "You don’t have a password yet. With one, you can also log in without Face ID.";
+  openLoginForm.textContent = email ? "Change email or password" : "Add an email and a password";
+  openLoginForm.hidden = $("current-email").hidden = !loginForm.hidden;
+  for (const node of loginForm.querySelectorAll<HTMLElement>(".current")) node.hidden = !needsPassword;
+  $<HTMLInputElement>("change-current").required = needsPassword;
+  $<HTMLInputElement>("change-password").required = !needsPassword;
+  $("change-password-label").textContent = needsPassword ? "New password, or empty to keep it" : "New password";
+  renderPasskeys(passkeys, email !== null);
+}
+
+openLoginForm.addEventListener("click", () => {
+  if (!profile) return;
+  loginForm.hidden = false;
+  $<HTMLInputElement>("change-email").value = profile.email ?? "";
+  renderLogin(profile);
+});
+
+$("cancel-change-login").addEventListener("click", () => {
+  closeForms();
+  render();
+});
+
+loginForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!profile) return;
+  const submit = loginForm.querySelector<HTMLButtonElement>("[type=submit]")!;
+  const message = $("login-change-status");
+  submit.disabled = true;
+  message.textContent = "";
+  try {
+    const email = value("change-email");
+    const current = profile.needsPassword ? value("change-current") : "";
+    const currentKey = profile.needsPassword ? await deriveKey(profile.email!, current) : undefined;
+    const key = await deriveKey(email, value("change-password") || current);
+    const changed = await api.changeLogin(email, key, currentKey);
+    closeForms();
+    showProfile(changed);
+    tell(message, "Saved. Your other devices have to log in again.");
+  } catch (error) {
+    tell(message, messageOf(error));
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+// ---- Face ID ----
+
+const addFaceIdButton = $<HTMLButtonElement>("add-face-id");
+
+function renderPasskeys(passkeys: Passkey[], hasPassword: boolean): void {
+  $("face-id-note").textContent = passkeys.length
+    ? "You can log in with Face ID on devices that have one of these passkeys."
+    : "Log in with a look instead of typing. It’s kept in your iPhone’s passwords.";
+  $("passkeys").replaceChildren(
+    ...passkeys.map(({ id, createdAt, current }) => {
+      const added = new Date(createdAt).toLocaleDateString(undefined, { dateStyle: "medium" });
+      const row = element("li", "", "", [element("span", "note", `Added ${added}${current ? " · in use here" : ""}`)]);
+      if (hasPassword || !current) {
+        row.append(
+          button("Remove", "quiet", (node) =>
+            confirmTap(node, "Tap again to remove", () => changeFaceId(() => api.removePasskey(id))),
+          ),
+        );
+      }
+      return row;
+    }),
+  );
+}
+
+async function changeFaceId(work: () => Promise<Profile>): Promise<void> {
+  const message = $("face-id-status");
+  addFaceIdButton.disabled = true;
+  message.textContent = "";
+  try {
+    showProfile(await work());
+  } catch (error) {
+    tell(message, api.describeError(error));
+  } finally {
+    addFaceIdButton.disabled = false;
+  }
+}
+
+async function startAddingFaceId(): Promise<void> {
+  if (!profile) return;
+  if (profile.needsPassword) {
+    faceIdForm.hidden = false;
+    addFaceIdButton.hidden = true;
+    $("face-id-password").focus();
+    return;
+  }
+  await changeFaceId(async () => api.addFaceId(await api.prepareFaceId()));
+}
+
+faceIdForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = faceIdForm.querySelector<HTMLButtonElement>("[type=submit]")!;
+  submit.disabled = true;
+  try {
+    const options = await api.prepareFaceId(await deriveKey(profile!.email!, value("face-id-password")));
+    closeForms();
+    // The iPhone only asks for Face ID right after a tap, so it needs its own one.
+    addFaceIdButton.textContent = "Turn on Face ID";
+    addFaceIdButton.onclick = () =>
+      changeFaceId(async () => {
+        const changed = await api.addFaceId(options);
+        closeForms();
+        return changed;
+      });
+  } catch (error) {
+    tell($("face-id-status"), messageOf(error));
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+closeForms();
+render();

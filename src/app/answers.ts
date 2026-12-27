@@ -30,11 +30,13 @@ const allAnswers = () => Object.keys(localStorage).filter((key) => key.startsWit
 
 /** Forgets every answer and label on this phone. */
 export function forgetAnswers(): void {
-  for (const key of [...allAnswers(), KNOWN_LABELS]) localStorage.removeItem(key);
+  for (const key of allAnswers()) localStorage.removeItem(key);
+  forgetLabels();
 }
 
 // The labels already in the journal, remembered so they can be offered without a connection.
 
 const KNOWN_LABELS = "labels";
 export const rememberLabels = (labels: Label[]) => localStorage.setItem(KNOWN_LABELS, JSON.stringify(labels));
+export const forgetLabels = () => localStorage.removeItem(KNOWN_LABELS);
 export const knownLabels = (): Label[] => JSON.parse(localStorage.getItem(KNOWN_LABELS) ?? "[]");

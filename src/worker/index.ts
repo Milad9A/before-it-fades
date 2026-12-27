@@ -1,11 +1,14 @@
 import { processNow } from "./ai";
-import * as auth from "./auth";
 import * as dreams from "./dreams";
 import { HttpError, json } from "./http";
+import * as passkeys from "./passkeys";
+import { changeLogin, login, register } from "./password";
 import { readPatterns, writeRecap } from "./patterns";
 import { deletePicture, drawPicture, readPicture } from "./pictures";
+import { readProfile, saveProfile } from "./profile";
 import { readStorage, saveSettings } from "./recordings";
 import { ensureSchema } from "./schema";
+import { logout, requireSession, type Session } from "./sessions";
 import { similarDreams } from "./similar";
 
 const DREAM_PATH = /^\/api\/dreams\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/(complete|process|answers|star|recording|picture|similar|parts\/(\d{1,3})))?$/;
@@ -33,22 +36,22 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   await ensureSchema(env);
 
   switch (route) {
-    case "POST /api/register/options":
-      return auth.registerOptions(request, env, url);
-    case "POST /api/register/verify":
-      return auth.registerVerify(request, env, url);
+    case "POST /api/register":
+      return register(request, env);
+    case "POST /api/login":
+      return login(request, env);
     case "POST /api/login/options":
-      return auth.loginOptions(env, url);
+      return passkeys.loginOptions(env, url);
     case "POST /api/login/verify":
-      return auth.loginVerify(request, env, url);
+      return passkeys.loginVerify(request, env, url);
     case "POST /api/logout":
-      return auth.logout(request, env);
+      return logout(request, env);
   }
 
   // Everything below needs a login.
-  const cookie = await auth.requireSession(request, env);
-  const response = await handleLoggedIn(route, request, env, ctx, url);
-  if (cookie) response.headers.set("set-cookie", cookie);
+  const session = await requireSession(request, env);
+  const response = await handleLoggedIn(route, request, env, ctx, url, session);
+  if (session.cookie) response.headers.set("set-cookie", session.cookie);
   return response;
 }
 
@@ -58,13 +61,18 @@ async function handleLoggedIn(
   env: Env,
   ctx: ExecutionContext,
   url: URL,
+  session: Session,
 ): Promise<Response> {
   if (route === "GET /api/session") return json({ loggedIn: true });
   if (route === "GET /api/dreams") return dreams.listDreams(env, url);
   if (route === "DELETE /api/dreams") return dreams.deleteEverything(env);
   if (route === "GET /api/labels") return dreams.listLabels(env);
-  if (route === "GET /api/passkeys") return auth.listPasskeys(request, env);
-  if (route.startsWith("DELETE /api/passkeys/")) return auth.removePasskey(request, env, url.pathname.slice(14));
+  if (route === "GET /api/profile") return readProfile(env, session);
+  if (route === "PATCH /api/profile") return saveProfile(request, env, session);
+  if (route === "PUT /api/profile/login") return changeLogin(request, env, session);
+  if (route === "POST /api/passkeys/options") return passkeys.addOptions(request, env, url, session);
+  if (route === "POST /api/passkeys") return passkeys.add(request, env, url, session);
+  if (route.startsWith("DELETE /api/passkeys/")) return passkeys.remove(env, session, url.pathname.slice(14));
   if (route === "GET /api/patterns") return readPatterns(env, url);
   const [, month] = route.match(/^POST \/api\/recaps\/(\d{4}-\d{2})$/) ?? [];
   if (month) return writeRecap(request, env, month);

@@ -65,7 +65,7 @@ const test = async ({ url, data, open }) => {
   });
 
   await step("a changed text is compared anew", async () => {
-    await call(url, "PATCH", `dreams/${MELTING.id}`, { transcript: "Grandmother cooked soup inside a piano, once more." });
+    await api(page, "PATCH", `dreams/${MELTING.id}`, { transcript: "Grandmother cooked soup inside a piano, once more." });
     const { body } = await api(page, "GET", `dreams/${MELTING.id}/similar`);
     assert.equal(body.dreams[0].title, "Grandmother’s Soup");
   });
@@ -118,7 +118,7 @@ const test = async ({ url, data, open }) => {
   });
 
   await step("pictures are in the export", async () => {
-    await tap(page, "Settings");
+    await tap(page, "Profile and settings");
     await page.getByText(/^25 recordings and 1 picture: |^26 recordings and 1 picture: /).waitFor();
     await tap(page, "Export everything");
     const download = page.waitForEvent("download");
@@ -139,11 +139,11 @@ const test = async ({ url, data, open }) => {
     await page.getByRole("button", { name: "Draw this dream" }).waitFor();
     assert.equal(await picture.count(), 0);
     assert.equal((await fetch(`${url}/api/dreams/${TRAIN.id}/picture`)).status, 401, "nobody else can see pictures");
-    assert.equal((await call(url, "GET", `dreams/${TRAIN.id}/picture`)).status, 404);
-    assert.ok((await call(url, "POST", `dreams/${TRAIN.id}/picture`)).body.pictureBytes > 0);
-    assert.equal((await call(url, "GET", `dreams/${TRAIN.id}/picture`)).status, 200);
-    await call(url, "DELETE", `dreams/${TRAIN.id}`);
-    assert.equal((await call(url, "GET", `dreams/${TRAIN.id}/picture`)).status, 404);
+    assert.equal((await api(page, "GET", `dreams/${TRAIN.id}/picture`)).status, 404);
+    assert.ok((await api(page, "POST", `dreams/${TRAIN.id}/picture`)).body.pictureBytes > 0);
+    assert.equal((await api(page, "GET", `dreams/${TRAIN.id}/picture`)).status, 200);
+    await api(page, "DELETE", `dreams/${TRAIN.id}`);
+    assert.equal((await api(page, "GET", `dreams/${TRAIN.id}/picture`)).status, 404);
     const { body } = await api(page, "GET", `dreams/${MELTING.id}/similar`);
     assert.ok(!body.dreams.some(({ id }) => id === TRAIN.id), "a deleted dream isn't similar to anything");
   });

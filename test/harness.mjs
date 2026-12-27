@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export const CODE = "a-long-test-setup-code";
+export const EMAIL = "dreamer@example.com";
+export const PASSWORD = "sheep over the fence";
 export const makeDataDir = () => mkdtemp(join(tmpdir(), "before-it-fades-"));
 
 /** Runs the test with a server, and cleans up afterwards. Every test script needs its own port. */

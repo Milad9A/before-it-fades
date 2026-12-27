@@ -1,7 +1,7 @@
 // Logging in, recording, the quick questions, and everything that can go wrong before a dream is saved.
 import assert from "node:assert/strict";
-import { api, listDreams, recordFor, shot, stored, tap, withApp } from "./browser.mjs";
-import { CODE, names, step, until } from "./harness.mjs";
+import { api, listDreams, logIn, recordFor, register, shot, stored, tap, withApp } from "./browser.mjs";
+import { names, step, until } from "./harness.mjs";
 
 await withApp(8790, async ({ url, context, open }) => {
   let page = await open();
@@ -15,7 +15,8 @@ await withApp(8790, async ({ url, context, open }) => {
       ["GET", "session"], ["GET", "dreams"], ["GET", "labels"], ["PUT", `dreams/${id}`], ["PATCH", `dreams/${id}`],
       ["DELETE", `dreams/${id}`], ["PUT", `dreams/${id}/answers`], ["PUT", `dreams/${id}/star`],
       ["DELETE", `dreams/${id}/recording`], ["DELETE", "dreams"], ["GET", "settings"], ["PUT", "settings"],
-      ["GET", "passkeys"], ["DELETE", "passkeys/abc"],
+      ["GET", "profile"], ["PATCH", "profile"], ["PUT", "profile/login"],
+      ["POST", "passkeys/options"], ["POST", "passkeys"], ["DELETE", "passkeys/abc"],
       ["PUT", `dreams/${id}/parts/0`],
       ["GET", `dreams/${id}/parts/0`], ["POST", `dreams/${id}/complete`], ["POST", `dreams/${id}/process`],
     ]) {
@@ -27,32 +28,17 @@ await withApp(8790, async ({ url, context, open }) => {
     }
   });
 
-  await step("a wrong setup code is refused", async () => {
-    await page.getByText("First time here").click();
-    await page.fill("#setup-code", "not-the-right-setup-code");
-    await tap(page, "Create passkey");
-    await page.getByText("That setup code isn’t right.").waitFor();
-    await shot(page, "login");
-  });
-
-  await step("the setup code creates a passkey, once", async () => {
-    await page.fill("#setup-code", CODE);
-    await tap(page, "Create passkey");
-    await title("Tap and talk");
+  await step("registering, and logging out and in again", async () => {
+    await register(page);
     await shot(page, "capture");
-    const again = await api(page, "POST", "register/options", { code: CODE });
-    assert.equal(again.status, 403);
-    assert.match(again.body.error, /has been used/);
-  });
-
-  await step("logging out and back in with the passkey", async () => {
     await tap(page, "Dreams");
     await page.getByText("No dreams yet.").waitFor();
-    await tap(page, "Settings");
+    await tap(page, "Profile and settings");
     await tap(page, "Log out");
     await page.locator("#login").waitFor();
     assert.equal((await api(page, "GET", "session")).status, 401);
-    await page.click("#login-button");
+    await logIn(page);
+    await tap(page, "Not now");
     await title("Tap and talk");
     const cookie = (await context.cookies()).find(({ name }) => name === "__Host-session");
     assert.ok(cookie.httpOnly && cookie.secure && cookie.sameSite === "Strict");
@@ -165,6 +151,7 @@ await withApp(8790, async ({ url, context, open }) => {
     await until("the app asks", async () => /Log in to upload/.test(await status()));
     assert.equal((await stored(page)).recordings, 1);
     await page.click("#capture-action");
+    await logIn(page);
     await until("it uploads", async () => (await stored(page)).recordings === 0);
     assert.equal((await listDreams(page)).length, 6);
   });
