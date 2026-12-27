@@ -1,8 +1,8 @@
 // The switch and the time for the reminder. Sending it is up to the server (src/worker/reminders.ts).
 
+import { isKnown } from "./account";
 import * as api from "./api";
 import { $, messageOf } from "./dom";
-import { isKnown } from "./views";
 
 interface Kept {
   time: string;

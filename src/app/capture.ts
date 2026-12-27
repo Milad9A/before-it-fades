@@ -1,9 +1,10 @@
+import { isKnown } from "./account";
 import { $, formatDuration } from "./dom";
 import { refreshJournal } from "./journal";
 import { ask } from "./prompts";
 import { Recording, type FinishedRecording } from "./recorder";
 import { keepInMemory, listWaiting, mustStayOpen, sync, type SyncProblem } from "./sync";
-import { currentView, isKnown, show } from "./views";
+import { currentView, show } from "./views";
 
 const RETRY_MS = 10_000;
 
@@ -86,7 +87,7 @@ export async function syncAndReport(justRecorded = false): Promise<void> {
   const waiting = await listWaiting();
   // Phones don't always say when the connection is back, so keep trying while the app is open.
   clearTimeout(retryTimer);
-  if (problem && problem !== "login") retryTimer = window.setTimeout(syncIfIdle, RETRY_MS);
+  if (problem && problem !== "login" && problem !== "tomorrow") retryTimer = window.setTimeout(syncIfIdle, RETRY_MS);
   if (currentView() === "journal" || currentView() === "dream") void refreshJournal();
   if (recording || starting) return;
   if (waiting.length === 0) $("prompts-status").textContent = "Your dream is saved.";
@@ -109,6 +110,7 @@ export function syncIfIdle(): void {
 function explain(problem?: SyncProblem): string {
   if (problem === "offline") return "It uploads when you’re back online.";
   if (problem === "login") return "Log in to upload.";
+  if (problem === "tomorrow") return "That’s a lot for one day. It uploads tomorrow, when the app is open.";
   if (problem === "full") return "The storage is full: delete a few recordings, or remove a few stars.";
   return "The upload didn’t work yet.";
 }

@@ -13,14 +13,20 @@ export function readLabels(value: unknown): Label[] {
 
 /** Statements that add labels to a dream, as long as it exists and, if given, still has this status. */
 export function addLabels(env: Env, id: string, labels: Label[], status?: DreamStatus): D1PreparedStatement[] {
-  return labels.flatMap(({ kind, name }) => [
-    env.TEXT_DB.prepare("INSERT OR IGNORE INTO labels (kind, name) VALUES (?, ?)").bind(kind, name),
+  if (labels.length === 0) return [];
+  const list = JSON.stringify(labels);
+  return [
+    env.TEXT_DB.prepare(
+      `INSERT OR IGNORE INTO labels (account_id, kind, name)
+       SELECT dreams.account_id, value ->> 'kind', value ->> 'name' FROM dreams, json_each(?2) WHERE dreams.id = ?1`,
+    ).bind(id, list),
     env.TEXT_DB.prepare(
       `INSERT OR IGNORE INTO dream_labels (dream_id, label_id)
-       SELECT dreams.id, labels.id FROM dreams, labels
-       WHERE dreams.id = ?1 AND labels.kind = ?2 AND labels.name = ?3 AND (?4 IS NULL OR dreams.status = ?4)`,
-    ).bind(id, kind, name, status ?? null),
-  ]);
+       SELECT dreams.id, labels.id FROM dreams, json_each(?2)
+       JOIN labels ON labels.account_id = dreams.account_id AND labels.kind = value ->> 'kind' AND labels.name = value ->> 'name'
+       WHERE dreams.id = ?1 AND (?3 IS NULL OR dreams.status = ?3)`,
+    ).bind(id, list, status ?? null),
+  ];
 }
 
 export const removeLabels = (env: Env, id: string, labels: Label[]): D1PreparedStatement[] =>
@@ -30,16 +36,18 @@ export const removeLabels = (env: Env, id: string, labels: Label[]): D1PreparedS
     ).bind(id, kind, name),
   );
 
-export const removeUnusedLabels = (env: Env) =>
-  env.TEXT_DB.prepare("DELETE FROM labels WHERE id NOT IN (SELECT label_id FROM dream_labels)");
+export const removeUnusedLabels = (env: Env, account: number) =>
+  env.TEXT_DB.prepare(
+    "DELETE FROM labels WHERE account_id = ? AND NOT EXISTS (SELECT 1 FROM dream_labels WHERE label_id = labels.id)",
+  ).bind(account);
 
-/** Every label in the journal, the most used first. */
-export async function allLabels(env: Env, limit = 300): Promise<Label[]> {
+/** Every label in a journal, the most used first. */
+export async function allLabels(env: Env, account: number, limit = 300): Promise<Label[]> {
   const { results } = await env.TEXT_DB.prepare(
     `SELECT kind, name FROM labels JOIN dream_labels ON label_id = labels.id
-     GROUP BY labels.id ORDER BY COUNT(*) DESC, name LIMIT ?`,
+     WHERE account_id = ? GROUP BY labels.id ORDER BY COUNT(*) DESC, name LIMIT ?`,
   )
-    .bind(limit)
+    .bind(account, limit)
     .all<Label>();
   return results;
 }

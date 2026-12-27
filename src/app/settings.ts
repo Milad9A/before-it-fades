@@ -1,16 +1,18 @@
 import type { StorageInfo } from "../shared";
+import { forgetAccount } from "./account";
 import { forgetLabels } from "./answers";
 import * as api from "./api";
 import { buildBook } from "./book";
 import { $, confirmTap, formatSize, messageOf } from "./dom";
 import { buildExport } from "./export";
 import { makerButton } from "./files";
+import { showFriends } from "./friends";
 import { clearJournal } from "./journal";
 import { clearPatterns } from "./patterns";
 import { forgetProfile, refreshProfile } from "./profile";
 import { showReminder, turnOffReminder } from "./reminder";
 import { eraseEverything } from "./sync";
-import { onShow, setKnown, show } from "./views";
+import { onShow, show } from "./views";
 
 const status = $("settings-status");
 const makers = [
@@ -24,14 +26,31 @@ $("logout").addEventListener("click", async () => {
   try {
     await turnOffReminder().catch(() => {});
     await api.logout();
-    setKnown(false);
-    forgetProfile();
-    forgetLabels();
-    location.reload();
+    startAgain();
   } catch (error) {
     status.textContent = messageOf(error);
   }
 });
+
+const leaveButton = $<HTMLButtonElement>("delete-account");
+leaveButton.onclick = () =>
+  confirmTap(leaveButton, "Tap again: account and dreams are gone for good", async () => {
+    try {
+      await turnOffReminder().catch(() => {});
+      await eraseEverything(api.deleteAccount);
+      startAgain();
+    } catch (error) {
+      $("leave-status").textContent = `That didn’t work: ${messageOf(error)}`;
+    }
+  });
+
+/** Nobody is logged in any more. */
+function startAgain(): void {
+  forgetAccount();
+  forgetProfile();
+  forgetLabels();
+  location.reload();
+}
 
 // ---- Storage ----
 
@@ -51,9 +70,11 @@ function showStorage(storage: StorageInfo): void {
   showExamples(storage.examples);
   keepSwitch.disabled = false;
   keepSwitch.setAttribute("aria-checked", String(keepRecordings));
-  $("keep-note").textContent = keepRecordings
-    ? "When the storage is nearly full, the oldest recordings go first. Starred ones and all texts stay."
-    : "A new recording is deleted once its text is ready, unless you star it. The ones you already have stay.";
+  $("keep-note").textContent = !storage.roomLeft
+    ? "The storage that everybody shares is full at the moment: a new recording is deleted once its text is ready. The text stays."
+    : keepRecordings
+      ? "When the storage is nearly full, the oldest recordings go first. Starred ones and all texts stay."
+      : "A new recording is deleted once its text is ready, unless you star it. The ones you already have stay.";
 }
 
 const examplesButton = $<HTMLButtonElement>("examples");
@@ -110,7 +131,7 @@ deleteButton.onclick = () =>
 
 onShow("settings", () => {
   void changeStorage(api.readStorage);
-  void refreshProfile();
+  void refreshProfile().then(showFriends);
   showReminder();
   if (makers.some((maker) => maker.isBusy())) return;
   for (const maker of makers) maker.reset();

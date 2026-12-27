@@ -13,16 +13,19 @@ import {
 import { processDream } from "./ai";
 import { HttpError, json, readJson } from "./http";
 import { addLabels, allLabels, readLabels, removeLabels, removeUnusedLabels } from "./labels";
-import { deleteRecordings, keepsRecordings, makeRoom, storedSize } from "./recordings";
-import { DREAMS_PER_PAGE, MAX_PARTS } from "./settings";
+import { mayTry } from "./limits";
+import { deleteRecordings, eraseMedia, keepsRecordings, makeRoom, storedSize } from "./recordings";
+import { DREAMS_A_DAY, DREAMS_PER_PAGE, MAX_PARTS, OWNER } from "./settings";
 
 const MINUTE = 60_000;
+const DAY = 1440 * MINUTE;
 /** A step that takes longer than this was cut off. */
 export const STALE_AFTER = 3 * MINUTE;
 const MAX_AUTOMATIC_ATTEMPTS = 5;
 
 interface DreamRow {
   id: string;
+  account_id: number;
   recorded_at: number;
   duration_ms: number;
   status: DreamStatus;
@@ -51,9 +54,18 @@ const SEARCH_TEXT = `LOWER(COALESCE(title, '') || ' ' || COALESCE(transcript, ''
     SELECT GROUP_CONCAT(name, ' ') FROM dream_labels JOIN labels ON labels.id = label_id WHERE dream_id = dream.id
   ), ''))`;
 
+/**
+ * Every request about one dream goes through here first, so nobody can read or change somebody else's.
+ * It says "not there" either way, and only a new dream may be missing, or one that is deleted twice.
+ */
+export async function requireOwnDream(env: Env, account: number, id: string, mayBeMissing: boolean): Promise<void> {
+  const row = await env.TEXT_DB.prepare("SELECT account_id FROM dreams WHERE id = ?").bind(id).first<Pick<DreamRow, "account_id">>();
+  if (row ? row.account_id !== account : !mayBeMissing) throw new HttpError(404, "This dream isn’t there.");
+}
+
 // ---- Saving: details first, then the parts, then a check that everything arrived ----
 
-export async function startUpload(request: Request, env: Env, id: string): Promise<Response> {
+export async function startUpload(request: Request, env: Env, account: number, id: string): Promise<Response> {
   const info = await readJson<RecordingInfo>(request);
   const { recordedAt, durationMs, audioType, audioBytes } = info;
   if (
@@ -65,15 +77,18 @@ export async function startUpload(request: Request, env: Env, id: string): Promi
   if (partCount(audioBytes) > MAX_PARTS) throw new HttpError(413, "This recording is too long to save.");
 
   const status = await env.TEXT_DB.prepare("SELECT status FROM dreams WHERE id = ?").bind(id).first<string>("status");
-  if (!status || status === "uploading") await makeRoom(env, id, audioBytes);
+  if (!status && account !== OWNER && !(await mayTry(env, "dream", account, DREAMS_A_DAY, DAY))) {
+    throw new HttpError(429, "That’s a lot of dreams for one day. The rest waits on your phone until tomorrow.");
+  }
+  if (!status || status === "uploading") await makeRoom(env, account, id, audioBytes);
   await env.TEXT_DB.prepare(
-    `INSERT INTO dreams (id, recorded_at, duration_ms, status, status_at, audio_type, audio_bytes, audio)
-     VALUES (?1, ?2, ?3, 'uploading', ?4, ?5, ?6, ?7)
+    `INSERT INTO dreams (id, recorded_at, duration_ms, status, status_at, audio_type, audio_bytes, audio, account_id)
+     VALUES (?1, ?2, ?3, 'uploading', ?4, ?5, ?6, ?7, ?8)
      ON CONFLICT (id) DO UPDATE SET
        recorded_at = ?2, duration_ms = ?3, status_at = ?4, audio_type = ?5, audio_bytes = ?6
-     WHERE status = 'uploading'`,
+     WHERE status = 'uploading' AND account_id = ?8`,
   )
-    .bind(id, recordedAt, durationMs, Date.now(), audioType, audioBytes, (await keepsRecordings(env)) ? "kept" : "temporary")
+    .bind(id, recordedAt, durationMs, Date.now(), audioType, audioBytes, (await keepsRecordings(env, account)) ? "kept" : "temporary", account)
     .run();
 
   const dream = await findDream(env, id);
@@ -123,7 +138,7 @@ export async function finishUpload(env: Env, ctx: ExecutionContext, id: string):
 export async function saveAnswers(request: Request, env: Env, id: string): Promise<Response> {
   const answers = await readJson<Answers>(request);
   const labels = readLabels(answers.labels);
-  await findDream(env, id);
+  const { account_id: account } = await findDream(env, id);
   const hasFeeling = labels.some(({ kind }) => kind === "feeling");
   await env.TEXT_DB.batch([
     ...(hasFeeling
@@ -134,7 +149,7 @@ export async function saveAnswers(request: Request, env: Env, id: string): Promi
         ]
       : []),
     ...addLabels(env, id, labels),
-    removeUnusedLabels(env),
+    removeUnusedLabels(env, account),
     ...(answers.lucid === true ? [env.TEXT_DB.prepare("UPDATE dreams SET lucid = 1 WHERE id = ?").bind(id)] : []),
   ]);
   return json({ saved: true });
@@ -155,12 +170,13 @@ export async function editDream(request: Request, env: Env, id: string): Promise
   }
   const added = readLabels(edit.addLabels ?? []);
   const removed = readLabels(edit.removeLabels ?? []);
-  if ((await findDream(env, id)).status === "uploading") throw new HttpError(409, "This dream is still being uploaded.");
+  const { status, account_id: account } = await findDream(env, id);
+  if (status === "uploading") throw new HttpError(409, "This dream is still being uploaded.");
 
   // ?1 is the dream, ?2 the new value.
   const update = (sql: string, ...values: unknown[]) =>
     env.TEXT_DB.prepare(`UPDATE dreams SET ${sql} WHERE id = ?1`).bind(id, ...values);
-  const statements = [...removeLabels(env, id, removed), ...addLabels(env, id, added), removeUnusedLabels(env)];
+  const statements = [...removeLabels(env, id, removed), ...addLabels(env, id, added), removeUnusedLabels(env, account)];
   if (title !== undefined) statements.push(update("title = NULLIF(?2, '')", title.trim().slice(0, MAX_TITLE)));
   if (vividness !== undefined) statements.push(update("vividness = ?2", vividness));
   if (lucid !== undefined) statements.push(update("lucid = ?2", lucid ? 1 : 0));
@@ -199,42 +215,45 @@ export async function deleteRecording(env: Env, id: string): Promise<Response> {
   return json(toDream(await findDream(env, id)));
 }
 
-export async function deleteEverything(env: Env): Promise<Response> {
-  await env.RECORDINGS_DB.batch(["recording_parts", "pictures"].map((table) => env.RECORDINGS_DB.prepare(`DELETE FROM ${table}`)));
-  await env.TEXT_DB.batch(["dreams", "labels", "recaps"].map((table) => env.TEXT_DB.prepare(`DELETE FROM ${table}`)));
+/** Everything of one account. */
+export async function deleteEverything(env: Env, account: number): Promise<Response> {
+  const { results } = await env.TEXT_DB.prepare("SELECT id FROM dreams WHERE account_id = ?").bind(account).all<{ id: string }>();
+  await eraseMedia(env, results.map(({ id }) => id));
+  await env.TEXT_DB.batch(
+    ["dreams", "labels", "recaps"].map((table) => env.TEXT_DB.prepare(`DELETE FROM ${table} WHERE account_id = ?`).bind(account)),
+  );
   return json({ deleted: true });
 }
 
-export async function deleteDream(env: Env, id: string): Promise<Response> {
+export async function deleteDream(env: Env, account: number, id: string): Promise<Response> {
   // Audio and picture go first: if anything fails, the dream is still listed and can be deleted again.
-  await env.RECORDINGS_DB.batch(
-    ["recording_parts", "pictures"].map((table) => env.RECORDINGS_DB.prepare(`DELETE FROM ${table} WHERE dream_id = ?`).bind(id)),
-  );
+  await eraseMedia(env, [id]);
   await env.TEXT_DB.batch([
     // A recap could still tell the story of a deleted dream, so it goes too. It can be written again.
     env.TEXT_DB.prepare(
-      "DELETE FROM recaps WHERE EXISTS (SELECT 1 FROM dreams WHERE id = ? AND recorded_at >= from_at AND recorded_at < to_at)",
-    ).bind(id),
+      `DELETE FROM recaps WHERE account_id = ?
+         AND EXISTS (SELECT 1 FROM dreams WHERE id = ? AND recorded_at >= from_at AND recorded_at < to_at)`,
+    ).bind(account, id),
     env.TEXT_DB.prepare("DELETE FROM dreams WHERE id = ?").bind(id), // its label links and vector go with it
-    removeUnusedLabels(env),
+    removeUnusedLabels(env, account),
   ]);
   return json({ deleted: true });
 }
 
 // ---- Reading ----
 
-export async function listDreams(env: Env, url: URL): Promise<Response> {
+export async function listDreams(env: Env, account: number, url: URL): Promise<Response> {
   const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
-  const conditions = ["status != 'uploading'", "recorded_at < ?"];
-  const values: unknown[] = [before];
+  const conditions = ["account_id = ?", "status != 'uploading'", "recorded_at < ?"];
+  const values: unknown[] = [account, before];
 
   const kind = url.searchParams.get("kind");
   const name = url.searchParams.get("name");
   if (kind && name) {
     conditions.push(
-      "dream.id IN (SELECT dream_id FROM dream_labels JOIN labels ON labels.id = label_id WHERE kind = ? AND name = ?)",
+      "dream.id IN (SELECT dream_id FROM dream_labels JOIN labels ON labels.id = label_id WHERE labels.account_id = ? AND kind = ? AND name = ?)",
     );
-    values.push(kind, name);
+    values.push(account, kind, name);
   }
   // Every word has to appear somewhere: in the title, the text or the tags.
   // SQLite only ignores case for plain Latin letters, so a word like "über" is also tried as "Über".
@@ -258,7 +277,8 @@ export async function listDreams(env: Env, url: URL): Promise<Response> {
 
 export const readDream = async (env: Env, id: string): Promise<Response> => json(toDream(await findDream(env, id)));
 
-export const listLabels = async (env: Env): Promise<Response> => json({ labels: await allLabels(env) });
+export const listLabels = async (env: Env, account: number): Promise<Response> =>
+  json({ labels: await allLabels(env, account) });
 
 export async function readPart(env: Env, id: string, part: number): Promise<Response> {
   const data = await env.RECORDINGS_DB.prepare("SELECT data FROM recording_parts WHERE dream_id = ? AND part = ?")

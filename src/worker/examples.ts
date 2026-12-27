@@ -3,7 +3,7 @@
 import type { Label, LabelKind } from "../shared";
 import { HttpError, readJson } from "./http";
 import { removeUnusedLabels } from "./labels";
-import { readStorage } from "./recordings";
+import { eraseMedia, readStorage } from "./recordings";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
@@ -88,10 +88,10 @@ function readLabelList(list: string): Label[] {
 }
 
 /** The phone says how many minutes its clock is behind UTC, so that the dreams are told in the morning. */
-export async function addExamples(request: Request, env: Env): Promise<Response> {
+export async function addExamples(request: Request, env: Env, account: number): Promise<Response> {
   const { offset } = await readJson<{ offset: number }>(request);
   if (typeof offset !== "number" || !Number.isInteger(offset) || Math.abs(offset) > 900) throw new HttpError(400, "This time zone isn’t known.");
-  if (await env.TEXT_DB.prepare("SELECT 1 FROM dreams WHERE example = 1 LIMIT 1").first()) return readStorage(env);
+  if ((await exampleIds(env, account)).length) return readStorage(env, account);
 
   const times = mornings(Date.now(), offset);
   const examples = EXAMPLES.map(([title, text, labels, vividness, lucid], index) => ({
@@ -102,39 +102,40 @@ export async function addExamples(request: Request, env: Env): Promise<Response>
   await env.TEXT_DB.batch([
     env.TEXT_DB.prepare(
       `INSERT INTO dreams (id, recorded_at, duration_ms, status, status_at, title, transcript, language,
-         audio_type, audio_bytes, audio, vividness, lucid, example)
+         audio_type, audio_bytes, audio, vividness, lucid, example, account_id)
        SELECT value ->> 'id', value ->> 'at', 60000, 'tagged', ?2, value ->> 'title', value ->> 'text', 'en',
-         '', 0, 'deleted', value ->> 'vividness', value ->> 'lucid', 1 FROM json_each(?1)`,
-    ).bind(dreams, Date.now()),
+         '', 0, 'deleted', value ->> 'vividness', value ->> 'lucid', 1, ?3 FROM json_each(?1)`,
+    ).bind(dreams, Date.now(), account),
     env.TEXT_DB.prepare(
-      "INSERT OR IGNORE INTO labels (kind, name) SELECT value ->> 'kind', value ->> 'name' FROM json_each(?)",
-    ).bind(labels),
+      "INSERT OR IGNORE INTO labels (account_id, kind, name) SELECT ?2, value ->> 'kind', value ->> 'name' FROM json_each(?1)",
+    ).bind(labels, account),
     env.TEXT_DB.prepare(
       `INSERT OR IGNORE INTO dream_labels (dream_id, label_id)
-       SELECT value ->> 'dream', labels.id FROM json_each(?)
-       JOIN labels ON labels.kind = value ->> 'kind' AND labels.name = value ->> 'name'`,
-    ).bind(labels),
+       SELECT value ->> 'dream', labels.id FROM json_each(?1)
+       JOIN labels ON labels.account_id = ?2 AND labels.kind = value ->> 'kind' AND labels.name = value ->> 'name'`,
+    ).bind(labels, account),
   ]);
-  return readStorage(env);
+  return readStorage(env, account);
 }
 
 /** Your own dreams stay. Recaps that may tell about an example go too, and can be written again. */
-export async function removeExamples(env: Env): Promise<Response> {
-  await env.RECORDINGS_DB.prepare("DELETE FROM pictures WHERE dream_id IN (SELECT value FROM json_each(?))")
-    .bind(await exampleIds(env))
-    .run();
+export async function removeExamples(env: Env, account: number): Promise<Response> {
+  await eraseMedia(env, await exampleIds(env, account));
   await env.TEXT_DB.batch([
     env.TEXT_DB.prepare(
-      `DELETE FROM recaps WHERE created_at >= (SELECT MIN(status_at) FROM dreams WHERE example = 1)
-         AND EXISTS (SELECT 1 FROM dreams WHERE example = 1 AND recorded_at >= from_at AND recorded_at < to_at)`,
-    ),
-    env.TEXT_DB.prepare("DELETE FROM dreams WHERE example = 1"),
-    removeUnusedLabels(env),
+      `DELETE FROM recaps WHERE account_id = ?1
+         AND created_at >= (SELECT MIN(status_at) FROM dreams WHERE account_id = ?1 AND example = 1)
+         AND EXISTS (SELECT 1 FROM dreams WHERE account_id = ?1 AND example = 1 AND recorded_at >= from_at AND recorded_at < to_at)`,
+    ).bind(account),
+    env.TEXT_DB.prepare("DELETE FROM dreams WHERE account_id = ? AND example = 1").bind(account),
+    removeUnusedLabels(env, account),
   ]);
-  return readStorage(env);
+  return readStorage(env, account);
 }
 
-async function exampleIds(env: Env): Promise<string> {
-  const { results } = await env.TEXT_DB.prepare("SELECT id FROM dreams WHERE example = 1").all<{ id: string }>();
-  return JSON.stringify(results.map(({ id }) => id));
+async function exampleIds(env: Env, account: number): Promise<string[]> {
+  const { results } = await env.TEXT_DB.prepare("SELECT id FROM dreams WHERE account_id = ? AND example = 1")
+    .bind(account)
+    .all<{ id: string }>();
+  return results.map(({ id }) => id);
 }

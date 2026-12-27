@@ -1,14 +1,13 @@
+import { isKnown } from "./account";
 import { $ } from "./dom";
 
-const VIEWS = ["login", "capture", "prompts", "journal", "patterns", "dream", "settings", "profile", "card"] as const;
+const VIEWS = [
+  "landing", "join", "login", "offer", "privacy", "capture", "prompts", "journal", "patterns", "dream", "settings", "profile", "card",
+] as const;
 export type View = (typeof VIEWS)[number];
 const TABS: View[] = ["capture", "journal", "patterns"];
-
-const KNOWN = "has-logged-in";
-/** This phone has logged in before, so recording works without waiting for the server. */
-export const isKnown = () => localStorage.getItem(KNOWN) !== null;
-export const setKnown = (known: boolean) =>
-  known ? localStorage.setItem(KNOWN, "1") : localStorage.removeItem(KNOWN);
+/** Coming back to one of these, you are where you left. */
+const REMEMBERED: View[] = [...TABS, "landing", "join"];
 
 let current: View | undefined;
 const scrolled = new Map<View, number>();
@@ -28,7 +27,7 @@ export function show(next: View): void {
     if (tab.dataset.view === next) tab.setAttribute("aria-current", "page");
     else tab.removeAttribute("aria-current");
   }
-  if (changed) scrollTo(0, TABS.includes(next) ? (scrolled.get(next) ?? 0) : 0);
+  if (changed) scrollTo(0, REMEMBERED.includes(next) ? (scrolled.get(next) ?? 0) : 0);
   listeners.get(next)?.();
 }
 

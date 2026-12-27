@@ -1,10 +1,11 @@
+import { currentAccount } from "./account";
 import * as store from "./store";
 
 const CHUNK_MS = 1000;
 const BITS_PER_SECOND = 32_000; // plenty for speech: about 0.5 MB for two minutes
 const TYPES = ["audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus", "audio/mp4"]; // Safari, then others
 
-export interface FinishedRecording extends Required<store.StoredRecording> {
+export interface FinishedRecording extends store.CompleteRecording {
   audio: Blob;
   /** False if the phone's storage failed, so the audio only exists while the app stays open. */
   stored: boolean;
@@ -16,6 +17,7 @@ export const recordingLock = (id: string) => `recording ${id}`;
 export class Recording {
   readonly id = crypto.randomUUID();
   readonly recordedAt = Date.now();
+  private readonly account = currentAccount();
   readonly finished: Promise<FinishedRecording>;
 
   private readonly chunks: Blob[] = [];
@@ -55,7 +57,7 @@ export class Recording {
         document.removeEventListener("visibilitychange", this.onVisibility);
         for (const track of stream.getTracks()) track.stop();
         void this.wakeLock?.release();
-        const details = { id: this.id, recordedAt: this.recordedAt, durationMs, audioType: this.audioType };
+        const details = { ...this.details, durationMs };
         this.write(() => store.saveRecording(details));
         await this.writes;
         release();
@@ -71,7 +73,7 @@ export class Recording {
 
     recorder.start(CHUNK_MS);
     this.writes = store
-      .saveRecording({ id: this.id, recordedAt: this.recordedAt, audioType: this.audioType })
+      .saveRecording(this.details)
       .catch(this.onStoreError);
     document.addEventListener("visibilitychange", this.onVisibility);
     void this.keepAwake();
@@ -79,6 +81,10 @@ export class Recording {
 
   stop(): void {
     if (this.recorder.state !== "inactive") this.recorder.stop();
+  }
+
+  private get details(): store.StoredRecording {
+    return { id: this.id, account: this.account, recordedAt: this.recordedAt, audioType: this.audioType };
   }
 
   private get audioType(): string {

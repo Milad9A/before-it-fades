@@ -10,7 +10,8 @@ type Shown = Pick<Profile, "name" | "picture" | "email">;
 
 /** Kept on the phone, so your picture is there at once and without a connection. */
 const KEPT = "profile";
-let shown: Shown = { name: "", picture: ANIMALS[0]!, email: null, ...JSON.parse(localStorage.getItem(KEPT) ?? "{}") };
+const NOBODY: Shown = { name: "", picture: ANIMALS[0]!, email: null };
+let shown: Shown = { ...NOBODY, ...JSON.parse(localStorage.getItem(KEPT) ?? "{}") };
 let profile: Profile | undefined;
 
 const nameInput = $<HTMLInputElement>("name");
@@ -39,7 +40,15 @@ export async function refreshProfile(): Promise<string | undefined> {
 }
 
 export const currentProfile = () => ({ name: shown.name, pictureUrl: pictureUrl(shown.picture) });
-export const forgetProfile = () => localStorage.removeItem(KEPT);
+/** Whether this is the account of whoever set up the app. */
+export const isOwner = () => profile?.owner === true;
+
+export function forgetProfile(): void {
+  localStorage.removeItem(KEPT);
+  profile = undefined;
+  shown = NOBODY;
+  render();
+}
 
 function showProfile(next: Profile): void {
   profile = next;
@@ -146,7 +155,8 @@ function closeForms(): void {
   addFaceIdButton.onclick = () => void startAddingFaceId();
 }
 
-function renderLogin({ email, needsPassword, passkeys }: Profile): void {
+function renderLogin({ email, needsPassword, passkeys, owner }: Profile): void {
+  $("leave").hidden = owner;
   $("current-email").textContent = email ?? "You don’t have a password yet. With one, you can also log in without Face ID.";
   openLoginForm.textContent = email ? "Change email or password" : "Add an email and a password";
   openLoginForm.hidden = $("current-email").hidden = !loginForm.hidden;

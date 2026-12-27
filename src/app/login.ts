@@ -1,38 +1,49 @@
+// Creating an account, logging in, and offering Face ID right after that.
+
+import { currentAccount, isKnown, setAccount } from "./account";
+import { forgetLabels } from "./answers";
 import * as api from "./api";
 import { syncAndReport } from "./capture";
 import { $, tell } from "./dom";
+import { clearJournal } from "./journal";
 import { deriveKey } from "./password";
-import { refreshProfile } from "./profile";
-import { currentView, onShow, setKnown, show } from "./views";
+import { clearPatterns } from "./patterns";
+import { forgetProfile, refreshProfile } from "./profile";
+import { turnOffReminder } from "./reminder";
+import { currentView, onShow, show } from "./views";
 
-const status = $("login-status");
+const joinForm = $<HTMLFormElement>("join-form");
 const loginForm = $<HTMLFormElement>("login-form");
-const registerForm = $<HTMLFormElement>("register-form");
-const registering = $<HTMLDetailsElement>("register");
+const codeForm = $<HTMLFormElement>("code-form");
+const forgotten = $<HTMLDetailsElement>("forgotten");
 const faceIdButton = $<HTMLButtonElement>("login-face-id");
 const value = (id: string) => $<HTMLInputElement>(id).value;
+const submitOf = (form: HTMLFormElement) => form.querySelector<HTMLButtonElement>("[type=submit]")!;
 
 onShow("login", () => {
   loginForm.reset();
-  registerForm.reset();
-  registering.open = false;
-  showOffer(false);
-  status.textContent = "";
+  codeForm.reset();
+  forgotten.open = false;
+  $("login-status").textContent = "";
+  $("leave-login").hidden = isKnown(); // then there are the tabs
 });
 
-registering.addEventListener("toggle", () => (loginForm.hidden = faceIdButton.hidden = registering.open));
+type LoggedIn = Promise<{ account: number }>;
 
-/** Logs in or registers, then carries on with whatever was waiting for it. `work` returns the key of the password. */
-async function enter(button: HTMLButtonElement, work: () => Promise<string | void>): Promise<void> {
+/** Logs in, then carries on with whatever was waiting for it. `key` is what the password became, if there was one. */
+async function enter(button: HTMLButtonElement, status: HTMLElement, logIn: () => LoggedIn, key?: () => string): Promise<void> {
+  const from = currentView();
   button.disabled = true;
   status.textContent = "";
   try {
-    const key = await work();
-    setKnown(true);
+    const { account } = await logIn();
+    if (currentAccount() !== account) await forgetPerson();
+    setAccount(account);
     void refreshProfile();
     void syncAndReport();
-    const offered = key !== undefined && (await offerFaceId(key).catch(() => false));
-    if (!offered && currentView() === "login") show("capture");
+    const offered = key !== undefined && (await offerFaceId(key()).catch(() => false));
+    if (!offered && currentView() === from) show("capture");
+    joinForm.reset();
   } catch (error) {
     tell(status, api.describeError(error));
   } finally {
@@ -40,32 +51,38 @@ async function enter(button: HTMLButtonElement, work: () => Promise<string | voi
   }
 }
 
-faceIdButton.addEventListener("click", () => enter(faceIdButton, api.loginWithFaceId));
-
-loginForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  void enter(loginForm.querySelector<HTMLButtonElement>("[type=submit]")!, async () => {
-    const key = await deriveKey(value("login-email"), value("login-password"));
-    await api.login(value("login-email"), key);
-    return key;
-  });
-});
-
-registerForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  void enter(registerForm.querySelector<HTMLButtonElement>("[type=submit]")!, async () => {
-    const key = await deriveKey(value("register-email"), value("register-password"));
-    await api.register(value("setup-code"), value("register-email"), key);
-    return key;
-  });
-});
-
-// ---- Offering Face ID, right after logging in with the password ----
-
-function showOffer(offering: boolean): void {
-  $("login-ways").hidden = offering;
-  $("face-id-offer").hidden = !offering;
+/** Somebody else used this phone before. Their recordings that aren't uploaded yet stay here, but wait for them. */
+async function forgetPerson(): Promise<void> {
+  clearJournal();
+  clearPatterns();
+  forgetLabels();
+  forgetProfile();
+  await turnOffReminder().catch(() => {});
 }
+
+/** For the forms with an email address and a password. */
+function enterWith(form: HTMLFormElement, status: string, id: string, logIn: (email: string, key: string) => LoggedIn): void {
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    let key: string;
+    void enter(
+      submitOf(form),
+      $(status),
+      async () => {
+        const email = value(`${id}-email`);
+        key = await deriveKey(email, value(`${id}-password`));
+        return logIn(email, key);
+      },
+      () => key,
+    );
+  });
+}
+enterWith(joinForm, "join-status", "join", api.join);
+enterWith(loginForm, "login-status", "login", api.login);
+enterWith(codeForm, "login-status", "code", (email, key) => api.register(value("setup-code"), email, key));
+faceIdButton.addEventListener("click", () => enter(faceIdButton, $("login-status"), api.loginWithFaceId));
+
+// ---- Offering Face ID, right after a password was typed ----
 
 async function offerFaceId(key: string): Promise<boolean> {
   if (!(await window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable())) return false;
@@ -73,6 +90,8 @@ async function offerFaceId(key: string): Promise<boolean> {
   // Fetched before the tap, because the iPhone only asks for Face ID right after one.
   const options = await api.prepareFaceId(key);
   const accept = $<HTMLButtonElement>("accept-face-id");
+  const status = $("offer-status");
+  status.textContent = "";
   accept.disabled = false;
   accept.onclick = async () => {
     accept.disabled = true;
@@ -84,7 +103,7 @@ async function offerFaceId(key: string): Promise<boolean> {
       accept.disabled = false;
     }
   };
-  showOffer(true);
+  show("offer");
   return true;
 }
 $("decline-face-id").addEventListener("click", () => show("capture"));

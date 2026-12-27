@@ -1,10 +1,10 @@
 # Before It Fades
 
 Tap once after waking and talk: a dream journal for the iPhone Home Screen. The idea and the
-roadmap are in [the blueprint](Dream_app_blueprint_web_app.pdf). So far it has steps 2, 4 and 5:
+roadmap are in [the blueprint](Dream_app_blueprint_web_app.pdf). So far it has steps 2 to 5:
 recording, quick questions, automatic text, title and tags, a journal to search and edit, an export of
 everything, patterns with a monthly recap, similar dreams, pictures of dreams, cards to share, and a
-reminder. There is one account, with a profile. Step 3, letting friends in, comes later.
+reminder. Step 3 is open too: anybody with the link can create an account with their own journal.
 
 ## How it works
 
@@ -22,8 +22,16 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
   a feeling and tags, both on Workers AI (`src/worker/ai.ts`). The models are set in
   `src/worker/settings.ts`. A step that fails, or finds the daily free allowance used up, is picked up
   again when the app is open later. What you tapped or edited yourself is never replaced.
-- **Keeping recordings.** A free database holds 500 MB. Before a new recording would go over 450 MB,
-  the oldest ones are deleted. Starred recordings, and ones whose text isn't there yet, are never
+- **Accounts.** Everything in the database belongs to an account, and number 1 is whoever set up the app.
+  Every request about a dream first goes through one check of whose it is (`requireOwnDream` in
+  `src/worker/dreams.ts`), and every list is made for one account. On the phone, recordings and answers that wait
+  for a connection remember whose they are. An account can be deleted in the profile, except for number 1.
+- **Fair shares.** Everybody uses the free plan of one Cloudflare account, so `src/worker/settings.ts` sets limits:
+  100 accounts, and for each person 30 MB of recordings, 30 dreams a day and about 600 of the 10,000 daily
+  AI units (`src/worker/limits.ts`). Everybody but number 1 together can use 7,500 units and 200 MB, so the rest is always
+  there for number 1. When the shared storage is full, new recordings only stay until their text is ready.
+- **Keeping recordings.** A free database holds 500 MB, and 250 MB of it are for number 1. Before a new recording
+  would go over somebody's share, their own oldest ones are deleted. Starred recordings, and ones whose text isn't there yet, are never
   deleted automatically, and texts always stay (`src/worker/recordings.ts`). With "Keep recordings"
   turned off in Settings, each new recording is deleted once its text is ready.
 - **Patterns.** The server sends every dream's date and tags, and the phone does the counting
@@ -35,7 +43,7 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
 - **Dreams like this one.** EmbeddingGemma turns each text into 256 numbers, once, the first time they
   are needed. The server compares them and names up to three dreams that stand out (`src/worker/similar.ts`).
 - **Pictures.** Only drawn when you tap "Draw this dream": Gemma describes a scene without any names,
-  and FLUX.1 paints it (`src/worker/pictures.ts`). Pictures share the 450 MB with the recordings, but
+  and FLUX.1 paints it (`src/worker/pictures.ts`). Pictures and recordings share the same space, but
   no recording is ever deleted to make room for a picture.
 - **Reminder.** Off until you turn it on in Settings. Every five minutes a Cron Trigger looks whether it is time
   (`src/worker/reminders.ts`), and sends nothing on days when you have already told a dream. The message goes
@@ -52,9 +60,14 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
   A password has to be slow to check, which doesn't fit into the free plan's 10 ms, so the phone does the
   slow part (`src/app/password.ts`) and the server only gets and hashes the result (`src/worker/password.ts`).
   After ten wrong passwords in 15 minutes the server stops checking them; Face ID still works then.
-- **Registering.** Only with the `SETUP_CODE` secret from the Cloudflare dashboard, of at least 16 characters.
-  A code works once. The app never sends mail, so after forgetting the password you log in with Face ID and
-  set a new one, or use a new setup code. That keeps the dreams and logs out every device.
+- **Joining.** Anybody can create an account, at most five a day from one connection. Number 1 can close the app
+  for new people in Settings. The app never sends mail, so after forgetting the password you log in with
+  Face ID and set a new one.
+- **Setup code.** Number 1 can also get back in with the `SETUP_CODE` secret from the Cloudflare dashboard, of at least 16
+  characters. A code works once. It keeps the dreams and logs out every device.
+- **Before logging in.** `public/index.html` has a page about the app, and one that says what is stored about you.
+  Keep the second one true when something changes. For the same reason `wrangler.jsonc` turns off the log of every
+  request: it would hold the words that people search for.
 - **Profile.** A name and a picture: one of twelve animals (`public/animal-*.svg`), or your own photo, which
   the phone makes small and square before it is sent.
 
@@ -65,8 +78,8 @@ to the address, so after renaming the Worker or the account's workers.dev subdom
 
 ## Checking changes
 
-`npm ci && npm test` checks the types and runs nine scripts side by side, with a stand-in for Workers
-AI: `account`, `capture`, `journal`, `patterns`, `extras` and `share` use the whole app in a browser, `insights` checks the counting,
-`storage` checks which recordings are deleted, and `upgrade` opens a database of the first version in
-the current one.
+`npm ci && npm test` checks the types and runs eleven scripts side by side, with a stand-in for Workers
+AI: `account`, `people`, `capture`, `journal`, `patterns`, `extras` and `share` use the whole app in a browser, `insights` checks the counting,
+`storage` checks which recordings are deleted, `upgrade` opens a database of the first version in
+the current one, and `accounts` one of the last version that had only one account.
 The browser scripts need Playwright with Chromium, `unzip` and `pdftotext` installed on the machine.

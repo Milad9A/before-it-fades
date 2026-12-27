@@ -1,5 +1,5 @@
 import { startAuthentication, startRegistration, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
-import type { Answers, Dream, DreamEdit, Label, PatternData, Profile, Recap, RecordingInfo, SimilarDream, StorageInfo } from "../shared";
+import type { Answers, Dream, DreamEdit, Label, PatternData, People, Profile, Recap, RecordingInfo, SimilarDream, StorageInfo } from "../shared";
 
 export class ApiError extends Error {
   /** Status 0 means the server couldn't be reached. */
@@ -31,12 +31,14 @@ async function call(method: string, path: string, body?: string, type = "applica
 const post = async (path: string, data: unknown = {}) => (await call("POST", path, JSON.stringify(data))).json();
 
 // A key is what src/app/password.ts makes of the password.
-export const register = (code: string, email: string, key: string) => post("register", { code, email, key });
-export const login = (email: string, key: string) => post("login", { email, key });
+type LoggedIn = Promise<{ account: number }>;
+export const join = (email: string, key: string): LoggedIn => post("join", { email, key });
+export const register = (code: string, email: string, key: string): LoggedIn => post("register", { code, email, key });
+export const login = (email: string, key: string): LoggedIn => post("login", { email, key });
 
-export async function loginWithFaceId(): Promise<void> {
+export async function loginWithFaceId(): LoggedIn {
   const optionsJSON = await post("login/options");
-  await post("login/verify", { response: await startAuthentication({ optionsJSON }) });
+  return post("login/verify", { response: await startAuthentication({ optionsJSON }) });
 }
 
 /** What to tell somebody after a login, or a passkey, that didn't work. */
@@ -49,7 +51,8 @@ export function describeError(error: unknown): string {
 }
 
 export const logout = () => post("logout");
-export const checkSession = () => call("GET", "session");
+/** The number of the account that is logged in. */
+export const checkSession = async (): Promise<number> => (await (await call("GET", "session")).json()).account;
 
 export interface Search {
   words?: string;
@@ -113,6 +116,10 @@ export async function deleteRecording(id: string): Promise<Dream> {
 
 export const deleteDream = (id: string) => call("DELETE", `dreams/${id}`);
 export const deleteEverything = () => call("DELETE", "dreams");
+export const deleteAccount = () => call("DELETE", "account");
+
+export const readPeople = async (): Promise<People> => (await call("GET", "people")).json();
+export const setJoining = async (open: boolean): Promise<People> => (await call("PUT", "people", JSON.stringify({ open }))).json();
 
 export async function readStorage(): Promise<StorageInfo> {
   return (await call("GET", "settings")).json();

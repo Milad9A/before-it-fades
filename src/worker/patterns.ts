@@ -1,8 +1,9 @@
 // The raw material for the patterns. The phone does the counting, because only it knows your time zone.
 
 import { MIN_RECAP_DREAMS, type PatternData, type Recap } from "../shared";
-import { askForJson, isOutOfCredit, OUT_OF_CREDIT } from "./ai";
+import { askForJson } from "./ai";
 import { HttpError, json, readJson } from "./http";
+import { creditMessage, isOutOfCredit } from "./limits";
 import { RECAP_MODEL } from "./settings";
 
 const DAY = 86_400_000;
@@ -11,17 +12,17 @@ const MOST_DREAMS = 1000;
 const MOST_RECAP_DREAMS = 60;
 const RECAP_TEXT_LENGTH = 700;
 
-export async function readPatterns(env: Env, url: URL): Promise<Response> {
+export async function readPatterns(env: Env, account: number, url: URL): Promise<Response> {
   const since = Number(url.searchParams.get("since")) || 0;
   const [dreams, labels, recaps, first] = await env.TEXT_DB.batch<Record<string, unknown>>([
     env.TEXT_DB.prepare(
       `SELECT id, recorded_at, title, COALESCE(transcript, '') != '' AS has_text, lucid, vividness,
          (SELECT GROUP_CONCAT(label_id) FROM dream_labels WHERE dream_id = dreams.id) AS labels
-       FROM dreams WHERE status != 'uploading' AND recorded_at >= ? ORDER BY recorded_at DESC LIMIT ?`,
-    ).bind(since, MOST_DREAMS),
-    env.TEXT_DB.prepare("SELECT id, kind, name FROM labels"),
-    env.TEXT_DB.prepare("SELECT * FROM recaps ORDER BY month"),
-    env.TEXT_DB.prepare("SELECT MIN(recorded_at) AS at FROM dreams"),
+       FROM dreams WHERE account_id = ? AND status != 'uploading' AND recorded_at >= ? ORDER BY recorded_at DESC LIMIT ?`,
+    ).bind(account, since, MOST_DREAMS),
+    env.TEXT_DB.prepare("SELECT id, kind, name FROM labels WHERE account_id = ?").bind(account),
+    env.TEXT_DB.prepare("SELECT * FROM recaps WHERE account_id = ? ORDER BY month").bind(account),
+    env.TEXT_DB.prepare("SELECT MIN(recorded_at) AS at FROM dreams WHERE account_id = ?").bind(account),
   ]);
   return json({
     firstAt: first!.results[0]!.at as number | null,
@@ -80,16 +81,16 @@ const SCHEMA = {
 };
 
 /** Writes the recap of a month, or writes it again. The phone says when the month starts and ends in its time zone. */
-export async function writeRecap(request: Request, env: Env, month: string): Promise<Response> {
+export async function writeRecap(request: Request, env: Env, account: number, month: string): Promise<Response> {
   const { from, to } = await readJson<{ from: number; to: number }>(request);
   if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to! <= from! || to! - from! > 32 * DAY) {
     throw new HttpError(400, "This isn’t a month.");
   }
   const { results: dreams } = await env.TEXT_DB.prepare(
     `SELECT id, title, SUBSTR(transcript, 1, ?) AS text FROM dreams
-     WHERE recorded_at >= ? AND recorded_at < ? AND transcript != '' ORDER BY recorded_at LIMIT ?`,
+     WHERE account_id = ? AND recorded_at >= ? AND recorded_at < ? AND transcript != '' ORDER BY recorded_at LIMIT ?`,
   )
-    .bind(RECAP_TEXT_LENGTH, from, to, MOST_RECAP_DREAMS)
+    .bind(RECAP_TEXT_LENGTH, account, from, to, MOST_RECAP_DREAMS)
     .all<{ id: string; title: string | null; text: string }>();
   if (dreams.length < MIN_RECAP_DREAMS) {
     throw new HttpError(409, `A recap needs at least ${MIN_RECAP_DREAMS} dreams with a text.`);
@@ -97,7 +98,7 @@ export async function writeRecap(request: Request, env: Env, month: string): Pro
 
   const message = dreams.map(({ title, text }, index) => `${index + 1}. ${title ?? "Untitled"}\n${text}`).join("\n\n");
   const question = { model: RECAP_MODEL, instructions: INSTRUCTIONS, message, schema: SCHEMA } as const;
-  const answer = await askForJson(env, question, (data) => {
+  const answer = await askForJson(env, account, question, (data) => {
     const sentence = (value: unknown, most: number) =>
       typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, most) : "";
     const text = sentence(data.recap, 800);
@@ -106,14 +107,14 @@ export async function writeRecap(request: Request, env: Env, month: string): Pro
     return { text, strangestId: dreams[Number(data.strangest) - 1]?.id ?? "", why: sentence(data.why, 300) };
   }).catch((error) => {
     console.error("Error while writing a recap", error);
-    throw new HttpError(503, isOutOfCredit(error) ? OUT_OF_CREDIT : "The AI couldn’t write the recap. Please try again later.");
+    throw new HttpError(503, isOutOfCredit(error) ? creditMessage(error) : "The AI couldn’t write the recap. Please try again later.");
   });
 
   const row = await env.TEXT_DB.prepare(
-    `INSERT OR REPLACE INTO recaps (month, from_at, to_at, created_at, dreams, text, strangest_id, why)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+    `INSERT OR REPLACE INTO recaps (account_id, month, from_at, to_at, created_at, dreams, text, strangest_id, why)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
   )
-    .bind(month, from, to, Date.now(), dreams.length, answer.text, answer.strangestId, answer.why)
+    .bind(account, month, from, to, Date.now(), dreams.length, answer.text, answer.strangestId, answer.why)
     .first<RecapRow>();
   return json(toRecap(row!));
 }

@@ -59,6 +59,9 @@ export interface Passkey {
 
 /** Your account, as the app shows it. */
 export interface Profile {
+  account: number;
+  /** Whoever set up the app. */
+  owner: boolean;
   name: string;
   /** One of the animals, or a photo as base64 text. */
   picture: string;
@@ -124,6 +127,14 @@ export interface SimilarDream {
   title: string | null;
 }
 
+/** What whoever set up the app sees about everybody else. */
+export interface People {
+  accounts: number;
+  most: number;
+  /** Whether new people can join. */
+  open: boolean;
+}
+
 export interface StorageInfo {
   dreams: number;
   recordings: number;
@@ -136,6 +147,8 @@ export interface StorageInfo {
   /** How many of the dreams are made up. */
   examples: number;
   keepRecordings: boolean;
+  /** False while the storage that everybody shares is full. Then new recordings only stay until their text is there. */
+  roomLeft: boolean;
 }
 
 export interface RecordingInfo {

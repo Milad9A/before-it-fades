@@ -1,7 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // The passkey is tied to <name>.<account subdomain>.workers.dev.
-  // Changing the name after the first login locks you out until you register again.
+  // Passkeys are tied to <name>.<account subdomain>.workers.dev. After a change of name only passwords still work.
   "name": "before-it-fades",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-12-17",
@@ -26,5 +25,6 @@
       "database_id": "fd360261-27da-4ed8-a590-88849f54143c"
     }
   ],
-  "observability": { "enabled": true }
+  // Errors only. A log of every request would hold what people search for in their dreams, and their IP addresses.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }

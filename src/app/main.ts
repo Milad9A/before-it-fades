@@ -1,16 +1,18 @@
+import { isKnown, setAccount } from "./account";
 import * as api from "./api";
 import { isBusy, syncAndReport, syncIfIdle } from "./capture";
 import { $ } from "./dom";
+import "./landing";
 import "./login";
 import "./patterns";
 import { refreshProfile } from "./profile";
 import { refreshReminder } from "./reminder";
 import "./settings";
-import { currentView, isKnown, setKnown, show } from "./views";
+import { currentView, show, type View } from "./views";
 
 async function start(): Promise<void> {
   const onIphoneInSafari = (navigator as { standalone?: boolean }).standalone === false && navigator.maxTouchPoints > 0;
-  $("install-hint").hidden = !onIphoneInSafari;
+  for (const node of document.querySelectorAll<HTMLElement>(".in-safari")) node.hidden = !onIphoneInSafari;
 
   if (isKnown()) {
     show("capture");
@@ -18,22 +20,24 @@ async function start(): Promise<void> {
     void refreshReminder().catch(() => {});
     return syncAndReport();
   }
+  show("landing");
   try {
-    await api.checkSession();
-    setKnown(true);
-    show("capture");
+    setAccount(await api.checkSession()); // the phone forgot, but the login is still good
+    if (currentView() === "landing") show("capture");
     void refreshProfile();
   } catch {
-    show("login");
+    // Not logged in, as most people who see this page.
   }
 }
 
+/** Here nothing can be lost by loading the page again. */
+const RELOADED: View[] = ["landing", "privacy", "capture", "journal", "patterns"];
 let outdated = false;
 
 /** Loads a new version, but never while a dream could be lost or something is being filled in. */
 function reloadIfOutdated(): void {
   const view = currentView();
-  if (outdated && !isBusy() && (view === "capture" || view === "journal" || view === "patterns")) location.reload();
+  if (outdated && !isBusy() && RELOADED.includes(view!)) location.reload();
 }
 
 function wakeUp(): void {

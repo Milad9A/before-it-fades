@@ -2,9 +2,11 @@ import { processNow } from "./ai";
 import * as dreams from "./dreams";
 import { addExamples, removeExamples } from "./examples";
 import { HttpError, json } from "./http";
+import { forgetOldCounts } from "./limits";
 import * as passkeys from "./passkeys";
-import { changeLogin, login, register } from "./password";
+import { changeLogin, join, login, register } from "./password";
 import { readPatterns, writeRecap } from "./patterns";
+import { leave, readPeople, savePeople } from "./people";
 import { deletePicture, drawPicture, readPicture } from "./pictures";
 import { readProfile, saveProfile } from "./profile";
 import { readStorage, saveSettings } from "./recordings";
@@ -28,6 +30,7 @@ export default {
   async scheduled({ scheduledTime }, env): Promise<void> {
     await ensureSchema(env);
     await sendReminders(env, scheduledTime);
+    await forgetOldCounts(env);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -42,6 +45,8 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   await ensureSchema(env);
 
   switch (route) {
+    case "POST /api/join":
+      return join(request, env);
     case "POST /api/register":
       return register(request, env);
     case "POST /api/login":
@@ -69,38 +74,43 @@ async function handleLoggedIn(
   url: URL,
   session: Session,
 ): Promise<Response> {
-  if (route === "GET /api/session") return json({ loggedIn: true });
-  if (route === "GET /api/dreams") return dreams.listDreams(env, url);
-  if (route === "DELETE /api/dreams") return dreams.deleteEverything(env);
-  if (route === "GET /api/labels") return dreams.listLabels(env);
+  const { account } = session;
+  if (route === "GET /api/session") return json({ account });
+  if (route === "DELETE /api/account") return leave(request, env, session);
+  if (route === "GET /api/people") return readPeople(env, session);
+  if (route === "PUT /api/people") return savePeople(request, env, session);
+  if (route === "GET /api/dreams") return dreams.listDreams(env, account, url);
+  if (route === "DELETE /api/dreams") return dreams.deleteEverything(env, account);
+  if (route === "GET /api/labels") return dreams.listLabels(env, account);
   if (route === "GET /api/profile") return readProfile(env, session);
   if (route === "PATCH /api/profile") return saveProfile(request, env, session);
   if (route === "PUT /api/profile/login") return changeLogin(request, env, session);
   if (route === "POST /api/passkeys/options") return passkeys.addOptions(request, env, url, session);
   if (route === "POST /api/passkeys") return passkeys.add(request, env, url, session);
   if (route.startsWith("DELETE /api/passkeys/")) return passkeys.remove(env, session, url.pathname.slice(14));
-  if (route === "GET /api/patterns") return readPatterns(env, url);
+  if (route === "GET /api/patterns") return readPatterns(env, account, url);
   const [, month] = route.match(/^POST \/api\/recaps\/(\d{4}-\d{2})$/) ?? [];
-  if (month) return writeRecap(request, env, month);
+  if (month) return writeRecap(request, env, account, month);
   if (route === "GET /api/reminder") return readPushKey(env);
-  if (route === "PUT /api/reminder") return saveReminder(request, env, url);
-  if (route === "DELETE /api/reminder") return deleteReminder(request, env);
-  if (route === "POST /api/reminder/try") return tryReminder(request, env);
-  if (route === "PUT /api/examples") return addExamples(request, env);
-  if (route === "DELETE /api/examples") return removeExamples(env);
-  if (route === "GET /api/settings") return readStorage(env);
-  if (route === "PUT /api/settings") return saveSettings(request, env);
+  if (route === "PUT /api/reminder") return saveReminder(request, env, account, url);
+  if (route === "DELETE /api/reminder") return deleteReminder(request, env, account);
+  if (route === "POST /api/reminder/try") return tryReminder(request, env, account);
+  if (route === "PUT /api/examples") return addExamples(request, env, account);
+  if (route === "DELETE /api/examples") return removeExamples(env, account);
+  if (route === "GET /api/settings") return readStorage(env, account);
+  if (route === "PUT /api/settings") return saveSettings(request, env, account);
 
   const [, id, action, part] = url.pathname.match(DREAM_PATH) ?? [];
   if (id) {
-    if (request.method === "PUT" && !action) return dreams.startUpload(request, env, id);
+    await dreams.requireOwnDream(env, account, id, !action && (request.method === "PUT" || request.method === "DELETE"));
+    if (request.method === "PUT" && !action) return dreams.startUpload(request, env, account, id);
     if (request.method === "GET" && !action) return dreams.readDream(env, id);
     if (request.method === "PATCH" && !action) return dreams.editDream(request, env, id);
-    if (request.method === "DELETE" && !action) return dreams.deleteDream(env, id);
+    if (request.method === "DELETE" && !action) return dreams.deleteDream(env, account, id);
     if (request.method === "PUT" && action === "answers") return dreams.saveAnswers(request, env, id);
     if (request.method === "PUT" && action === "star") return dreams.starDream(request, env, id);
     if (request.method === "DELETE" && action === "recording") return dreams.deleteRecording(env, id);
-    if (request.method === "GET" && action === "similar") return similarDreams(env, id);
+    if (request.method === "GET" && action === "similar") return similarDreams(env, account, id);
     if (request.method === "GET" && action === "picture") return readPicture(env, id);
     if (request.method === "POST" && action === "picture") return drawPicture(env, ctx, id);
     if (request.method === "DELETE" && action === "picture") return deletePicture(env, id);

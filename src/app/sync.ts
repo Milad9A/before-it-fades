@@ -1,10 +1,11 @@
 import { partCount, PART_BYTES } from "../shared";
+import { isOwn } from "./account";
 import { finishedAnswers, forgetAnswers, removeAnswers } from "./answers";
 import { ApiError, deleteEverything, finishUpload, saveAnswers, startUpload, uploadPart } from "./api";
 import { recordingLock, type FinishedRecording } from "./recorder";
 import * as store from "./store";
 
-export type SyncProblem = "offline" | "login" | "full" | "server";
+export type SyncProblem = "offline" | "login" | "full" | "tomorrow" | "server";
 
 export interface WaitingRecording {
   id: string;
@@ -18,7 +19,7 @@ const onlyInMemory = new Map<string, FinishedRecording>();
 export const keepInMemory = (recording: FinishedRecording) => onlyInMemory.set(recording.id, recording);
 export const mustStayOpen = () => onlyInMemory.size > 0;
 
-/** Uploads everything that is still on the phone. Returns what stopped it, if anything did. */
+/** Uploads everything of this account that is still on the phone. Returns what stopped it, if anything did. */
 export function sync(): Promise<SyncProblem | undefined> {
   // One at a time, also across tabs.
   return navigator.locks.request("sync", async () => {
@@ -33,7 +34,7 @@ export function sync(): Promise<SyncProblem | undefined> {
         await store.removeRecording(recording.id);
       }, problem);
     }
-    for (const recording of onlyInMemory.values()) {
+    for (const recording of inMemory()) {
       problem = await attempt(async () => {
         await upload(recording, recording.audio);
         onlyInMemory.delete(recording.id);
@@ -56,26 +57,28 @@ export function sync(): Promise<SyncProblem | undefined> {
   });
 }
 
-/** Deletes every dream, on the server and on this phone. Waits for a running upload, so nothing comes back. */
-export function eraseEverything(): Promise<void> {
+/** Deletes every dream of this account, here and on the server. Waits for a running upload, so nothing comes back. */
+export function eraseEverything(onServer: () => Promise<unknown> = deleteEverything): Promise<void> {
   return navigator.locks.request("sync", async () => {
-    await deleteEverything();
-    for (const { id } of await store.listRecordings()) await store.removeRecording(id);
-    onlyInMemory.clear();
+    await onServer();
+    for (const { id } of (await store.listRecordings()).filter(isOwn)) await store.removeRecording(id);
+    for (const { id } of inMemory()) onlyInMemory.delete(id);
     forgetAnswers();
   });
 }
 
 export async function listWaiting(): Promise<WaitingRecording[]> {
-  const waiting = [...(await listStored()), ...onlyInMemory.values()];
+  const waiting = [...(await listStored()), ...inMemory()];
   return waiting.sort((a, b) => b.recordedAt - a.recordedAt);
 }
 
+const inMemory = () => [...onlyInMemory.values()].filter(isOwn);
+
 /** Finished recordings in the phone's storage, oldest first. */
-async function listStored(): Promise<Required<store.StoredRecording>[]> {
+async function listStored(): Promise<store.CompleteRecording[]> {
   const recordings: store.StoredRecording[] = await store.listRecordings().catch(() => []);
   return recordings
-    .filter((recording): recording is Required<store.StoredRecording> => recording.durationMs !== undefined)
+    .filter((recording): recording is store.CompleteRecording => recording.durationMs !== undefined && isOwn(recording))
     .filter((recording) => !onlyInMemory.has(recording.id))
     .sort((a, b) => a.recordedAt - b.recordedAt);
 }
@@ -101,12 +104,13 @@ async function attempt(work: () => Promise<void>, earlier?: SyncProblem): Promis
     if (error instanceof ApiError && error.status === 0) return "offline";
     if (error instanceof ApiError && error.status === 401) return "login";
     if (error instanceof ApiError && error.status === 507) return "full";
+    if (error instanceof ApiError && error.status === 429) return "tomorrow";
     return "server";
   }
 }
 
 /** Returns only once the server has confirmed that it has everything. */
-async function upload(recording: Required<store.StoredRecording>, audio: Blob): Promise<void> {
+async function upload(recording: store.CompleteRecording, audio: Blob): Promise<void> {
   const { id, recordedAt, durationMs, audioType } = recording;
   if ((await startUpload(id, { recordedAt, durationMs, audioType, audioBytes: audio.size })).saved === true) return;
   for (let part = 0; part < partCount(audio.size); part++) {

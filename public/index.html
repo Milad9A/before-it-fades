@@ -10,6 +10,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Before It Fades">
     <meta name="robots" content="noindex">
+    <meta name="description" content="A dream journal: wake up, tap once and tell it. It’s written down for you.">
+    <meta property="og:title" content="Before It Fades">
+    <meta property="og:description" content="A dream journal: wake up, tap once and tell it. It’s written down for you.">
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" href="/icon-192.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -17,41 +20,154 @@
     <script type="module" src="/app.js"></script>
   </head>
   <body>
-    <main id="login" hidden>
-      <h1>Before It Fades</h1>
-      <p id="install-hint" class="note" hidden>
-        First add this to your Home Screen: tap Share, then Add to Home Screen. Open it from there and log in.
+    <main id="landing" hidden>
+      <header>
+        <strong>Before It Fades</strong>
+        <button class="quiet" type="button" data-go="login">Log in</button>
+      </header>
+      <section class="hero">
+        <p class="fading" aria-hidden="true">I was in a boat made of glass, and Anna was there, and below us people were having dinner, and one of them waved, and then I think we…</p>
+        <h1>Catch your dream before it fades.</h1>
+        <p>Wake up, tap once and tell it. It’s written down for you, and over time you see what keeps coming back.</p>
+        <button class="primary" type="button" data-go="join">Create account</button>
+        <p class="note">Free. No ads, no tracking.</p>
+      </section>
+      <section>
+        <span class="orb" aria-hidden="true"><span class="mark"></span></span>
+        <h2>Half asleep is enough</h2>
+        <p>One big button on a dark screen. No bright light, no sounds, nothing to type. It records without a connection too.</p>
+      </section>
+      <section>
+        <div class="card example">
+          <span class="note">An example</span>
+          <p class="headline">The Glass Boat</p>
+          <p class="transcript">Anna and I rowed over the sea in a boat made of glass. Below us people were having dinner and waved.</p>
+          <div class="chips"><span class="chip small">Anna</span><span class="chip small">Sea</span><span class="chip small">Boat</span><span class="chip small">Happy</span></div>
+        </div>
+        <h2>Written down for you</h2>
+        <p>An AI turns your words into text and finds a title, people, places and feelings. You can change all of it, search it, and take everything with you as a file or a PDF.</p>
+      </section>
+      <section>
+        <div class="card example">
+          <span class="note">An example</span>
+          <div class="row"><span>Anna</span><span class="count">11</span><span class="strip"><span></span><span class="level-1"></span><span></span><span class="level-2"></span><span class="level-1"></span><span class="level-1"></span><span></span><span class="level-2"></span><span class="level-3"></span><span class="level-1"></span></span></div>
+          <div class="row"><span>The old school</span><span class="count">7</span><span class="strip"><span class="level-1"></span><span></span><span class="level-1"></span><span class="level-1"></span><span></span><span class="level-2"></span><span></span><span class="level-1"></span><span></span><span class="level-1"></span></span></div>
+          <div class="row"><span>Flying</span><span class="count">6</span><span class="strip"><span></span><span></span><span class="level-1"></span><span></span><span></span><span class="level-1"></span><span class="level-1"></span><span></span><span class="level-1"></span><span class="level-2"></span></span></div>
+          <p class="insight">You remember more on weekend mornings.</p>
+        </div>
+        <h2>See what keeps coming back</h2>
+        <p>Who turns up, where you are and how it feels, week after week. Once a month you get a short recap.</p>
+      </section>
+      <section>
+        <div class="faces" aria-hidden="true"><img src="/animal-fox.svg" alt="" width="64" height="64"><img src="/animal-owl.svg" alt="" width="64" height="64"><img src="/animal-hedgehog.svg" alt="" width="64" height="64"><img src="/animal-penguin.svg" alt="" width="64" height="64"></div>
+        <h2>Only for you</h2>
+        <p>Everybody has their own journal, and nobody who uses the app can see yours. You can delete it at any time.</p>
+        <button class="quiet" type="button" data-go="privacy">What is stored about you</button>
+      </section>
+      <section class="in-safari" hidden>
+        <h2>Put it on your Home Screen first</h2>
+        <ol class="steps">
+          <li>Tap Share in Safari. If you don’t see it, tap ··· first.</li>
+          <li>Tap Add to Home Screen.</li>
+          <li>Open the app from there and create your account.</li>
+        </ol>
+        <p class="note">Then it opens full screen, and can remind you in the morning.</p>
+      </section>
+      <section>
+        <h2>What will you dream tonight?</h2>
+        <button class="primary" type="button" data-go="join">Create account</button>
+        <button class="secondary" type="button" data-go="login">Log in</button>
+      </section>
+    </main>
+
+    <main id="join" class="entry" hidden>
+      <header><button class="quiet" type="button" data-go="landing">‹ Back</button></header>
+      <h1>Create your account</h1>
+      <p class="note in-safari" hidden>
+        Better from your Home Screen: tap Share, then Add to Home Screen, and open the app from there. It has its own login.
       </p>
-      <div id="login-ways">
-        <form id="login-form">
-          <label for="login-email">Email</label>
-          <input id="login-email" type="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
-          <label for="login-password">Password</label>
-          <input id="login-password" type="password" autocomplete="current-password" required>
-          <button class="primary" type="submit">Log in</button>
-        </form>
-        <button id="login-face-id" class="secondary" type="button">Log in with Face ID</button>
-        <details id="register">
-          <summary>First time here, or forgot your password?</summary>
-          <form id="register-form">
+      <form id="join-form">
+        <label for="join-email">Email</label>
+        <input id="join-email" type="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+        <label for="join-password">Password, at least 10 characters</label>
+        <input id="join-password" type="password" autocomplete="new-password" minlength="10" required>
+        <p class="note">The app never sends mail, so it can’t send you a new password either. Let your phone save it.</p>
+        <button class="primary" type="submit">Create account</button>
+      </form>
+      <p id="join-status" class="status" role="status"></p>
+      <button class="secondary" type="button" data-go="login">I already have an account</button>
+      <button class="link" type="button" data-go="privacy">What is stored about you</button>
+    </main>
+
+    <main id="login" class="entry" hidden>
+      <header id="leave-login"><button class="quiet" type="button" data-go="landing">‹ Back</button></header>
+      <h1>Welcome back</h1>
+      <form id="login-form">
+        <label for="login-email">Email</label>
+        <input id="login-email" type="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+        <label for="login-password">Password</label>
+        <input id="login-password" type="password" autocomplete="current-password" required>
+        <button class="primary" type="submit">Log in</button>
+      </form>
+      <button id="login-face-id" class="secondary" type="button">Log in with Face ID</button>
+      <p id="login-status" class="status" role="status"></p>
+      <button class="link" type="button" data-go="join">New here? Create an account</button>
+      <details id="forgotten">
+        <summary>Forgot your password?</summary>
+        <p class="note">
+          Look for it in your iPhone’s Passwords app. If you turned on Face ID, log in with it and set a new password in
+          your profile. The app never sends mail, so there is no other way in.
+        </p>
+        <details>
+          <summary>I set up this app</summary>
+          <form id="code-form">
             <label for="setup-code">Setup code</label>
             <input id="setup-code" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
-            <label for="register-email">Email</label>
-            <input id="register-email" type="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
-            <label for="register-password">New password, at least 10 characters</label>
-            <input id="register-password" type="password" autocomplete="new-password" minlength="10" required>
+            <label for="code-email">Email</label>
+            <input id="code-email" type="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+            <label for="code-password">New password, at least 10 characters</label>
+            <input id="code-password" type="password" autocomplete="new-password" minlength="10" required>
             <button class="primary" type="submit">Save and log in</button>
           </form>
           <p class="note">A setup code works once. You set it in Cloudflare.</p>
         </details>
-      </div>
-      <div id="face-id-offer" hidden>
-        <h2>Log in with Face ID next time?</h2>
-        <p class="note">Your password keeps working too.</p>
-        <button id="accept-face-id" class="primary" type="button">Use Face ID</button>
-        <button id="decline-face-id" class="secondary" type="button">Not now</button>
-      </div>
-      <p id="login-status" class="status" role="status"></p>
+      </details>
+    </main>
+
+    <main id="offer" class="entry" hidden>
+      <h1>Log in with Face ID next time?</h1>
+      <p class="note">Your password keeps working too.</p>
+      <button id="accept-face-id" class="primary" type="button">Use Face ID</button>
+      <button id="decline-face-id" class="secondary" type="button">Not now</button>
+      <p id="offer-status" class="status" role="status"></p>
+    </main>
+
+    <main id="privacy" hidden>
+      <header><button id="close-privacy" class="quiet" type="button">‹ Back</button></header>
+      <h1>What is stored about you</h1>
+      <section>
+        <h2>What you put in</h2>
+        <p>Your email address, only for logging in. A name and a picture, if you add them. Your dreams: recordings, texts, tags, pictures and monthly recaps.</p>
+        <p>Your password never leaves your phone. The server only gets something that is calculated from it.</p>
+      </section>
+      <section>
+        <h2>Who can see it</h2>
+        <p>Nobody else who uses the app can see your dreams or your email address. There is nothing to publish or to follow.</p>
+        <p>The dreams aren’t end-to-end encrypted, because the server writes the text. So whoever runs the app could technically open the database.</p>
+      </section>
+      <section>
+        <h2>Where it is</h2>
+        <p>The app runs at Cloudflare: the server, the database and the AI that writes the text, the tags and the pictures. Cloudflare says that it doesn’t train AI models with what goes through it.</p>
+        <p>If you turn on the reminder, it’s sent through the notification service of your phone, for example Apple’s. It says nothing about your dreams.</p>
+      </section>
+      <section>
+        <h2>What isn’t there</h2>
+        <p>No ads, no analytics, no tracking. The only cookie keeps you logged in. A code made from your IP address is kept for a day at most, to stop people from guessing passwords.</p>
+      </section>
+      <section>
+        <h2>Taking it with you, or deleting it</h2>
+        <p>You can export everything in Settings, and delete single dreams, all of them, or your account in your profile. It’s gone from the app right away. Cloudflare’s backups of the database keep it for up to 7 more days.</p>
+      </section>
     </main>
 
     <main id="capture" hidden>
@@ -125,6 +241,16 @@
         <p id="settings-status" class="status" role="status"></p>
         <button id="delete-everything" class="secondary" type="button">Delete everything</button>
       </section>
+      <section>
+        <h2>Friends</h2>
+        <button id="invite" class="secondary" type="button">Invite somebody</button>
+        <p id="invite-note" class="note" role="status">They get their own account and journal. Nobody can see anybody else’s dreams.</p>
+        <div id="people" hidden>
+          <button id="joining" class="switch" type="button" role="switch" aria-checked="true" disabled>New people can join</button>
+          <p id="people-note" class="note"></p>
+        </div>
+      </section>
+      <button class="link" type="button" data-go="privacy">What is stored about you</button>
       <button id="logout" class="secondary" type="button">Log out</button>
     </main>
 
@@ -187,6 +313,12 @@
         </form>
         <button id="add-face-id" class="secondary" type="button">Add Face ID</button>
         <p id="face-id-status" class="status" role="status"></p>
+      </section>
+      <section id="leave" hidden>
+        <h2>Delete your account</h2>
+        <button id="delete-account" class="secondary" type="button">Delete my account</button>
+        <p class="note">Every dream and every recording goes with it. Export them first if you want to keep them.</p>
+        <p id="leave-status" class="status" role="status"></p>
       </section>
     </main>
 

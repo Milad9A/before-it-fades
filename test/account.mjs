@@ -1,6 +1,6 @@
 // Registering, the password, Face ID, and the profile.
 import assert from "node:assert/strict";
-import { api, logIn, shot, tap, withApp } from "./browser.mjs";
+import { api, goTo, logIn, shot, tap, withApp } from "./browser.mjs";
 import { CODE, EMAIL, PASSWORD, step, until } from "./harness.mjs";
 
 const NEW_PASSWORD = "a boat made of toast";
@@ -18,7 +18,8 @@ await withApp(8796, async ({ url, context, open }) => {
   const logOut = async () => {
     await tap(page, "‹ Settings");
     await tap(page, "Log out");
-    await page.locator("#login").waitFor();
+    await page.locator("#landing").waitFor();
+    await goTo(page, "login");
   };
   const sent = [];
   page.on("request", (request) => sent.push(request.postData() ?? ""));
@@ -31,16 +32,18 @@ await withApp(8796, async ({ url, context, open }) => {
     });
 
   await step("a wrong setup code and a short password are refused", async () => {
+    await shot(page, "landing");
+    await goTo(page, "login");
     await shot(page, "login");
-    assert.equal((await tryKey("k".repeat(43))).status, 403, "there is no password to log in with yet");
-    await page.getByText("First time here").click();
-    await page.locator("#login-form").waitFor({ state: "hidden" });
+    assert.equal((await tryKey("k".repeat(43), EMAIL, "192.0.2.3")).status, 403, "there is no password to log in with yet");
+    await page.getByText("Forgot your password?").click();
+    await page.getByText("I set up this app").click();
     await page.fill("#setup-code", "not-the-right-setup-code");
-    await page.fill("#register-email", EMAIL);
-    await page.fill("#register-password", "short");
+    await page.fill("#code-email", EMAIL);
+    await page.fill("#code-password", "short");
     await tap(page, "Save and log in");
-    assert.equal(await page.$eval("#register-password", (input) => input.validity.tooShort), true);
-    await page.fill("#register-password", PASSWORD);
+    assert.equal(await page.$eval("#code-password", (input) => input.validity.tooShort), true);
+    await page.fill("#code-password", PASSWORD);
     await tap(page, "Save and log in");
     await says("That setup code isn’t right.");
     await shot(page, "register");

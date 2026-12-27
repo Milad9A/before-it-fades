@@ -4,13 +4,16 @@ import { ANIMALS, MAX_NAME, MAX_PHOTO, type Passkey, type Profile } from "../sha
 import { HttpError, json, readJson } from "./http";
 import { needsPassword } from "./password";
 import type { Session } from "./sessions";
+import { OWNER } from "./settings";
 
 export async function readProfile(env: Env, session: Session): Promise<Response> {
   const [account, passkeys] = await env.TEXT_DB.batch<Record<string, unknown>>([
-    env.TEXT_DB.prepare("SELECT name, picture, email FROM account"),
-    env.TEXT_DB.prepare("SELECT id, created_at AS createdAt FROM credentials ORDER BY created_at"),
+    env.TEXT_DB.prepare("SELECT name, picture, email FROM accounts WHERE id = ?").bind(session.account),
+    env.TEXT_DB.prepare("SELECT id, created_at AS createdAt FROM credentials WHERE account_id = ? ORDER BY created_at").bind(session.account),
   ]);
   return json({
+    account: session.account,
+    owner: session.account === OWNER,
     ...(account!.results[0] as Pick<Profile, "name" | "picture" | "email">),
     needsPassword: await needsPassword(env, session),
     passkeys: (passkeys!.results as unknown as Omit<Passkey, "current">[]).map((passkey, _, all) => ({
@@ -28,8 +31,8 @@ export async function saveProfile(request: Request, env: Env, session: Session):
   const { name, picture } = await readJson<Pick<Profile, "name" | "picture">>(request);
   if (name !== undefined && typeof name !== "string") throw new HttpError(400, "This name can’t be saved.");
   if (picture !== undefined && !isPicture(picture)) throw new HttpError(400, "This picture can’t be saved.");
-  await env.TEXT_DB.prepare("UPDATE account SET name = COALESCE(?, name), picture = COALESCE(?, picture)")
-    .bind(name?.replace(/\s+/g, " ").trim().slice(0, MAX_NAME) ?? null, picture ?? null)
+  await env.TEXT_DB.prepare("UPDATE accounts SET name = COALESCE(?, name), picture = COALESCE(?, picture) WHERE id = ?")
+    .bind(name?.replace(/\s+/g, " ").trim().slice(0, MAX_NAME) ?? null, picture ?? null, session.account)
     .run();
   return readProfile(env, session);
 }

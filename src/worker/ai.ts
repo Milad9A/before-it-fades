@@ -2,6 +2,7 @@ import { FEELINGS, MAX_TITLE, partCount, tidyLabel, WEIRD_THEMES, type Label, ty
 import { findDream, STALE_AFTER, toDream } from "./dreams";
 import { json } from "./http";
 import { addLabels, allLabels, removeUnusedLabels } from "./labels";
+import { costOfAudio, costOfText, creditMessage, isOutOfCredit, spend } from "./limits";
 import { deleteTemporary } from "./recordings";
 import { TAGGING_MODEL, TRANSCRIPTION_MODEL } from "./settings";
 
@@ -30,13 +31,14 @@ async function transcribe(env: Env, id: string): Promise<void> {
      WHERE id = ?2 AND (status IN ('saved', 'failed')
        OR (status = 'transcribed' AND transcript = '' AND audio != 'deleted')
        OR (status = 'transcribing' AND status_at < ?3))
-     RETURNING audio_bytes`,
+     RETURNING account_id, duration_ms, audio_bytes`,
   )
     .bind(now, id, now - STALE_AFTER)
-    .first<{ audio_bytes: number }>();
+    .first<{ account_id: number; duration_ms: number; audio_bytes: number }>();
   if (!claimed) return;
 
   try {
+    await spend(env, claimed.account_id, costOfAudio(claimed.duration_ms, claimed.audio_bytes));
     const { results } = await env.RECORDINGS_DB.prepare(
       "SELECT data FROM recording_parts WHERE dream_id = ? AND part < ? ORDER BY part",
     )
@@ -63,14 +65,14 @@ async function tag(env: Env, id: string): Promise<void> {
   const claimed = await env.TEXT_DB.prepare(
     `UPDATE dreams SET status = 'tagging', status_at = ?1, error = NULL, attempts = attempts + 1
      WHERE id = ?2 AND transcript != '' AND (status = 'transcribed' OR (status = 'tagging' AND status_at < ?3))
-     RETURNING transcript`,
+     RETURNING account_id, transcript`,
   )
     .bind(now, id, now - STALE_AFTER)
-    .first<{ transcript: string }>();
+    .first<{ account_id: number; transcript: string }>();
   if (!claimed) return;
 
   try {
-    const suggestion = await suggest(env, claimed.transcript);
+    const suggestion = await suggest(env, claimed.account_id, claimed.transcript);
     // The feeling you picked yourself counts more than the one the AI guesses.
     const { labels: current } = toDream(await findDream(env, id));
     const hasFeeling = current.some(({ kind }) => kind === "feeling");
@@ -81,15 +83,12 @@ async function tag(env: Env, id: string): Promise<void> {
         `UPDATE dreams SET status = 'tagged', status_at = ?, attempts = 0, title = COALESCE(title, ?)
          WHERE id = ? AND status = 'tagging'`,
       ).bind(Date.now(), suggestion.title, id),
-      removeUnusedLabels(env), // in case the dream was deleted or edited in the meantime
+      removeUnusedLabels(env, claimed.account_id), // in case the dream was deleted or edited in the meantime
     ]);
   } catch (error) {
     await stepBack(env, id, "tagging", "transcribed", error);
   }
 }
-
-export const OUT_OF_CREDIT = "Today’s free AI allowance is used up. It starts again at midnight UTC.";
-export const isOutOfCredit = (error: unknown) => /3036|daily free allocation/i.test(String(error));
 
 async function stepBack(env: Env, id: string, from: string, to: string, error: unknown): Promise<void> {
   const message = error instanceof Error ? error.message : String(error);
@@ -102,7 +101,7 @@ async function stepBack(env: Env, id: string, from: string, to: string, error: u
     .bind(
       to,
       Date.now(),
-      outOfCredit ? OUT_OF_CREDIT : message.slice(0, 200),
+      outOfCredit ? creditMessage(error) : message.slice(0, 200),
       outOfCredit ? 1 : 0,
       id,
       from,
@@ -129,8 +128,8 @@ const RESPONSE_SCHEMA = {
   additionalProperties: false,
 };
 
-async function suggest(env: Env, transcript: string): Promise<{ title: string; labels: Label[] }> {
-  const known = [...(await allLabels(env, 100)), ...WEIRD_THEMES.map((name): Label => ({ kind: "theme", name }))];
+async function suggest(env: Env, account: number, transcript: string): Promise<{ title: string; labels: Label[] }> {
+  const known = [...(await allLabels(env, account, 100)), ...WEIRD_THEMES.map((name): Label => ({ kind: "theme", name }))];
   const instructions = [
     "You file dreams in a private dream journal. The user message is the transcript of a spoken dream.",
     "Answer with one JSON object and nothing else. Its fields:",
@@ -146,7 +145,7 @@ async function suggest(env: Env, transcript: string): Promise<{ title: string; l
   ].join("\n");
 
   const question = { model: TAGGING_MODEL, instructions, message: transcript.slice(0, 20_000), schema: RESPONSE_SCHEMA } as const;
-  return askForJson(env, question, readSuggestion);
+  return askForJson(env, account, question, readSuggestion);
 }
 
 interface Question {
@@ -157,9 +156,10 @@ interface Question {
 }
 
 /** Asks a model for a JSON object. It isn't guaranteed to follow the schema, so `read` has to check every field. */
-export async function askForJson<T>(env: Env, question: Question, read: (data: Record<string, unknown>) => T): Promise<T> {
+export async function askForJson<T>(env: Env, account: number, question: Question, read: (data: Record<string, unknown>) => T): Promise<T> {
   const { model, instructions, message, schema } = question;
   const ask = async (withSchema: boolean) => {
+    await spend(env, account, costOfText(instructions.length + message.length));
     const output = await env.AI.run(model, {
       messages: [
         { role: "system", content: instructions },

@@ -1,13 +1,17 @@
 // Recordings on the phone. Audio is written here every second while recording,
 // and is only removed after the server has confirmed the save.
 
-export interface StoredRecording {
+import type { Owned } from "./account";
+
+export interface StoredRecording extends Owned {
   id: string;
   recordedAt: number;
   audioType: string;
   /** Missing while the recording is still running, or if the app was closed during it. */
   durationMs?: number;
 }
+
+export type CompleteRecording = StoredRecording & { durationMs: number };
 
 const RECORDINGS = "recordings";
 const CHUNKS = "chunks";

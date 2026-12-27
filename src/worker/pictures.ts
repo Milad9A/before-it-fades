@@ -1,8 +1,9 @@
 // A picture of a dream, drawn when you ask for it. First one model describes a scene, then another one paints it.
 
-import { askForJson, isOutOfCredit, OUT_OF_CREDIT } from "./ai";
+import { askForJson } from "./ai";
 import { findDream, toDream } from "./dreams";
 import { HttpError, json } from "./http";
+import { COST_OF_PICTURE, creditMessage, isOutOfCredit, spend } from "./limits";
 import { hasRoomFor } from "./recordings";
 import { PICTURE_MODEL, SCENE_MODEL } from "./settings";
 
@@ -28,30 +29,31 @@ const SCHEMA = {
 };
 
 export async function drawPicture(env: Env, ctx: ExecutionContext, id: string): Promise<Response> {
-  const { transcript } = await findDream(env, id);
+  const { transcript, account_id: account } = await findDream(env, id);
   if (!transcript) throw new HttpError(409, "A picture is drawn from the text, and this dream has none yet.");
-  const work = draw(env, id, transcript);
+  const work = draw(env, account, id, transcript);
   ctx.waitUntil(work.catch(() => {})); // carries on for a while if the app is closed
   await work;
   return json(toDream(await findDream(env, id)));
 }
 
-async function draw(env: Env, id: string, transcript: string): Promise<void> {
+async function draw(env: Env, account: number, id: string, transcript: string): Promise<void> {
   let picture: string;
   try {
     const question = { model: SCENE_MODEL, instructions: INSTRUCTIONS, message: transcript.slice(0, 8000), schema: SCHEMA } as const;
-    const scene = await askForJson(env, question, ({ scene }) => {
+    const scene = await askForJson(env, account, question, ({ scene }) => {
       if (typeof scene !== "string" || !scene.trim()) throw new Error("The AI didn’t describe a scene.");
       return scene.replace(/\s+/g, " ").trim().slice(0, 1200);
     });
+    await spend(env, account, COST_OF_PICTURE);
     picture = (await env.AI.run(PICTURE_MODEL, { prompt: `${scene} ${STYLE}`, steps: 4 })).image ?? "";
     if (!picture || picture.length > MOST_BYTES) throw new Error(`The picture has ${picture.length} bytes.`);
   } catch (error) {
     console.error("Error while drawing", error);
-    throw new HttpError(503, isOutOfCredit(error) ? OUT_OF_CREDIT : "The AI couldn’t draw this dream. Please try again later.");
+    throw new HttpError(503, isOutOfCredit(error) ? creditMessage(error) : "The AI couldn’t draw this dream. Please try again later.");
   }
   // A recording is never deleted for a picture.
-  if (!(await hasRoomFor(env, picture.length))) throw new HttpError(507, "The storage is full, so there is no room for a picture.");
+  if (!(await hasRoomFor(env, account, picture.length))) throw new HttpError(507, "The storage is full, so there is no room for a picture.");
 
   await env.RECORDINGS_DB.prepare("INSERT OR REPLACE INTO pictures (dream_id, data) VALUES (?, ?)").bind(id, picture).run();
   const { meta } = await env.TEXT_DB.prepare("UPDATE dreams SET picture_bytes = ? WHERE id = ?").bind(picture.length, id).run();

@@ -1,4 +1,4 @@
-// Who is logged in. The database only holds a hash of each token.
+// Who is logged in, and to which account. The database only holds a hash of each token.
 
 import { HttpError, json } from "./http";
 import { SESSION_DAYS } from "./settings";
@@ -23,20 +23,21 @@ const sessionCookie = (token: string, days: number) =>
   `${COOKIE}=${token}; Path=/; Max-Age=${days * 86_400}; Secure; HttpOnly; SameSite=Strict`;
 
 /** `loggedInWith` is the id of a passkey, or WITH_PASSWORD. */
-export async function newSession(env: Env, loggedInWith: string) {
+export async function newSession(env: Env, account: number, loggedInWith: string) {
   const token = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
   const hash = base64url.encode(await sha256(token));
   const now = Date.now();
   return {
     statements: [
       env.TEXT_DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now),
-      env.TEXT_DB.prepare("INSERT INTO sessions (token_hash, expires_at, credential_id) VALUES (?, ?, ?)").bind(
+      env.TEXT_DB.prepare("INSERT INTO sessions (token_hash, expires_at, credential_id, account_id) VALUES (?, ?, ?, ?)").bind(
         hash,
         now + SESSION_DAYS * DAY,
         loggedInWith,
+        account,
       ),
     ],
-    response: () => json({ loggedIn: true }, { headers: { "set-cookie": sessionCookie(token, SESSION_DAYS) } }),
+    response: () => json({ account }, { headers: { "set-cookie": sessionCookie(token, SESSION_DAYS) } }),
   };
 }
 
@@ -46,6 +47,7 @@ function readToken(request: Request): string | undefined {
 }
 
 export interface Session {
+  account: number;
   tokenHash: string;
   /** The id of a passkey, WITH_PASSWORD, or null for a login from before the app remembered this. */
   loggedInWith: string | null;
@@ -60,12 +62,12 @@ export async function requireSession(request: Request, env: Env): Promise<Sessio
   if (!token) throw loggedOut;
   const tokenHash = base64url.encode(await sha256(token));
   const now = Date.now();
-  const row = await env.TEXT_DB.prepare("SELECT expires_at, credential_id FROM sessions WHERE token_hash = ? AND expires_at > ?")
+  const row = await env.TEXT_DB.prepare("SELECT expires_at, credential_id, account_id FROM sessions WHERE token_hash = ? AND expires_at > ?")
     .bind(tokenHash, now)
-    .first<{ expires_at: number; credential_id: string | null }>();
-  if (!row) throw loggedOut;
+    .first<{ expires_at: number; credential_id: string | null; account_id: number | null }>();
+  if (!row?.account_id) throw loggedOut;
 
-  const session: Session = { tokenHash, loggedInWith: row.credential_id };
+  const session: Session = { account: row.account_id, tokenHash, loggedInWith: row.credential_id };
   if (row.expires_at - now > (SESSION_DAYS * DAY) / 2) return session;
   await env.TEXT_DB.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?")
     .bind(now + SESSION_DAYS * DAY, tokenHash)

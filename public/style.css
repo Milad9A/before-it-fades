@@ -38,11 +38,59 @@ button:disabled { opacity: 0.5; }
 .secondary { border: 1px solid var(--line); }
 .quiet { min-height: 2.75rem; padding: 0 0.9rem; border: 1px solid var(--line); border-radius: 1.4rem; color: var(--text-dim); }
 
-/* Login */
-#login { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; gap: 1.5rem; }
-#login-ways, #face-id-offer { display: grid; gap: 1rem; }
-#register .note { margin-top: 0.75rem; }
-#face-id-offer h2 { margin: 0; font-size: 1.25rem; color: var(--text); }
+/* Not logged in */
+.entry { min-height: 100dvh; display: flex; flex-direction: column; gap: 1.25rem; padding-bottom: calc(env(safe-area-inset-bottom) + 5rem); }
+.entry > header { margin: 0; }
+.entry > h1 { margin-top: auto; }
+.entry::after { content: ""; margin-bottom: auto; }
+.entry details .note { margin: 0.25rem 0 0.75rem; }
+.entry > .status:empty { display: none; }
+.link { min-height: 2.75rem; padding: 0; color: var(--text-dim); text-align: start; text-decoration: underline; text-underline-offset: 0.25em; }
+
+#landing { padding-bottom: calc(env(safe-area-inset-bottom) + 3rem); }
+#landing > header { margin-bottom: 0; }
+#landing section { margin-top: 5.5rem; }
+#landing section > * + * { margin-top: 0.9rem; }
+#landing h1, #landing h2, #landing .card, #landing .headline { text-wrap: balance; }
+#landing h1 { font: 600 2.6rem/1.1 ui-serif, "New York", Georgia, serif; color: var(--on-accent); }
+#landing h2 { margin-bottom: 0; font: 600 1.6rem/1.2 ui-serif, "New York", Georgia, serif; color: var(--text); }
+#landing section > p { max-width: 30rem; }
+#landing section > .card { margin-bottom: 1.5rem; }
+#landing section > .quiet { display: block; }
+#landing .hero { margin-top: 1.5rem; }
+#landing::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: 38rem;
+  background: radial-gradient(34rem 26rem at 50% 12rem, var(--accent-dim), transparent 72%);
+}
+#landing .hero > .primary { margin-top: 1.75rem; }
+#landing .hero > .note { text-align: center; }
+/* A dream, the way it goes */
+.fading {
+  font: italic 1.45rem/1.5 ui-serif, "New York", Georgia, serif; color: var(--glow);
+  mask-image: linear-gradient(#000 12%, transparent 96%);
+}
+#landing .fading + h1 { margin-top: 0.5rem; }
+#record, .orb {
+  display: grid; place-items: center; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, var(--accent), var(--accent-dim) 72%);
+  box-shadow: 0 0 0 1px #1b3866, 0 0 5rem -1rem #17335f;
+}
+.orb { width: 9rem; margin: 0 0 1.75rem; }
+.example .note { font-size: 0.85rem; }
+.example .chips { gap: 0.4rem; margin-top: 0.9rem; }
+.example .chip { display: grid; place-items: center; min-width: 0; }
+.example .transcript { font-size: 1.05rem; }
+.example .insight { background: var(--accent-dim); }
+.faces { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; }
+.faces img { border-radius: 50%; }
+.steps { padding-left: 1.4rem; }
+.steps li { margin-top: 0.4rem; padding-left: 0.3rem; }
+.steps ::marker { color: var(--glow); font-weight: 600; }
+
+#privacy section { margin-top: 2rem; }
+#privacy h2 { color: var(--text); font-size: 1.15rem; }
+#privacy section > p { margin-top: 0.5rem; color: var(--text-dim); }
+
 summary { min-height: 2.75rem; display: flex; align-items: center; color: var(--text-dim); cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
 summary::after { content: "›"; margin-left: 0.5rem; font-size: 1.3rem; line-height: 1; transition: rotate 0.15s; }
@@ -66,10 +114,7 @@ textarea { padding: 0.8rem 1rem; line-height: 1.55; resize: vertical; field-sizi
   gap: 0.5rem; text-align: center;
 }
 #record {
-  width: min(68vw, 19rem); aspect-ratio: 1; margin-bottom: 1.75rem; border-radius: 50%;
-  display: grid; place-items: center;
-  background: radial-gradient(circle at 50% 42%, var(--accent), var(--accent-dim) 72%);
-  box-shadow: 0 0 0 1px #1b3866, 0 0 5rem -1rem #17335f;
+  width: min(68vw, 19rem); margin-bottom: 1.75rem;
 }
 #record:active { filter: brightness(0.85); }
 .mark { width: 26%; aspect-ratio: 1; border-radius: 50%; background: var(--glow); transition: border-radius 0.2s; }
@@ -174,7 +219,8 @@ progress { width: 100%; height: 0.5rem; border: 0; border-radius: 0.25rem; overf
 .animal img { display: block; width: 100%; border-radius: 50%; }
 .animal[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--night), 0 0 0 6px var(--glow); }
 #current-email { overflow-wrap: anywhere; }
-#login-change-status:empty, #face-id-status:empty { display: none; }
+#login-change-status:empty, #face-id-status:empty, #leave-status:empty { display: none; }
+#people { display: grid; gap: 0.75rem; }
 #passkeys:empty { display: none; }
 #passkeys { display: grid; gap: 0.6rem; padding: 0; list-style: none; }
 #passkeys li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; }

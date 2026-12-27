@@ -18,18 +18,37 @@ export async function withApp(port, test, prepare = () => {}) {
     });
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
     context.setDefaultTimeout(8000);
-    await test({ url, data, context, open: () => openPage(context, url, addToLog) });
+    await test({ url, data, context, open: (other = context) => openPage(other, url, addToLog) });
     await browser.close();
   });
   process.exit(); // also ends a browser that is still open after a failure
 }
 
+/** From the first page to "login" or "join". */
+export const goTo = (page, view) => page.locator(`#landing [data-go=${view}]`).first().click();
+
+/** As whoever set up the app. */
 export async function register(page) {
-  await page.getByText("First time here").click();
+  await goTo(page, "login");
+  await page.getByText("Forgot your password?").click();
+  await page.getByText("I set up this app").click();
   await page.fill("#setup-code", CODE);
-  await page.fill("#register-email", EMAIL);
-  await page.fill("#register-password", PASSWORD);
+  await page.fill("#code-email", EMAIL);
+  await page.fill("#code-password", PASSWORD);
   await tap(page, "Save and log in");
+  await skipOffer(page);
+}
+
+/** As anybody else. */
+export async function joinAs(page, email, password = PASSWORD) {
+  await goTo(page, "join");
+  await page.fill("#join-email", email);
+  await page.fill("#join-password", password);
+  await tap(page, "Create account");
+  await skipOffer(page);
+}
+
+export async function skipOffer(page) {
   const ready = page.locator("#capture-title", { hasText: "Tap and talk" });
   const offer = page.getByRole("button", { name: "Not now" }); // Face ID, unless the account already has a passkey
   await ready.or(offer).filter({ visible: true }).waitFor();
@@ -38,6 +57,7 @@ export async function register(page) {
 }
 
 export async function logIn(page, email = EMAIL, password = PASSWORD) {
+  if (await page.locator("#landing").isVisible()) await goTo(page, "login");
   await page.fill("#login-email", email);
   await page.fill("#login-password", password);
   await tap(page, "Log in");

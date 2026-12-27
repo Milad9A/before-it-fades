@@ -7,11 +7,11 @@ const AUDIO = Buffer.from("audio.");
 const MB = 1_000_000;
 const recordedAt = Date.now() - 9 * 3_600_000;
 
-// Only the sizes are large: each of these says that it takes up 200 MB in the database.
+// Only the sizes are large: each of these says that it takes up 100 MB in the database.
 const data = await makeDataDir();
 seedVersion1(data, [
-  { id: OLDEST, recordedAt, status: "transcribed", transcript: "The oldest dream.", audioBytes: 150 * MB, audio: AUDIO },
-  { id: OLD, recordedAt: recordedAt + 1, status: "transcribed", transcript: "An old dream.", audioBytes: 150 * MB, audio: AUDIO },
+  { id: OLDEST, recordedAt, status: "transcribed", transcript: "The oldest dream.", audioBytes: 75 * MB, audio: AUDIO },
+  { id: OLD, recordedAt: recordedAt + 1, status: "transcribed", transcript: "An old dream.", audioBytes: 75 * MB, audio: AUDIO },
 ]);
 
 await withServer(8793, data, async (url) => {
@@ -32,13 +32,13 @@ await withServer(8793, data, async (url) => {
 
   await step("the storage that is used", async () => {
     const { body } = await api("GET", "settings");
-    assert.deepEqual([body.dreams, body.recordings, body.recordingBytes], [2, 2, 400 * MB]);
+    assert.deepEqual([body.dreams, body.recordings, body.recordingBytes], [2, 2, 200 * MB]);
     assert.equal(body.keepRecordings, true);
     assert.ok(body.textBytes > 0);
   });
 
   await step("nothing is deleted while there is room", async () => {
-    assert.equal((await start(36 * MB)).status, 200); // 48 MB in the database, so 448 of 450
+    assert.equal((await start(36 * MB)).status, 200); // 48 MB in the database, so 248 of 250
     assert.ok((await hasAudio(OLDEST)) && (await hasAudio(OLD)));
   });
 
@@ -52,7 +52,7 @@ await withServer(8793, data, async (url) => {
   });
 
   await step("if only starred and unfinished ones are left, the new dream waits on the phone", async () => {
-    for (let i = 0; i < 3; i++) assert.equal((await start(36 * MB)).status, 200);
+    assert.equal((await start(36 * MB)).status, 200);
     const refused = await start(36 * MB);
     assert.equal(refused.status, 507);
     assert.ok(await hasAudio(OLDEST));
@@ -94,8 +94,8 @@ await withServer(8793, data, async (url) => {
     await api("PUT", "settings", { keepRecordings: true });
     const id = await upload();
     await until("it's tagged", async () => (await find(id)).status === "tagged");
-    for (let i = 0; i < 9; i++) assert.equal((await start(36 * MB)).status, 200);
-    assert.equal((await start(13_499_940)).status, 200); // now fewer than 80 bytes are left
+    for (let i = 0; i < 5; i++) assert.equal((await start(36 * MB)).status, 200);
+    assert.equal((await start(7_499_940)).status, 200); // now fewer than 80 bytes are left
     assert.equal((await api("POST", `dreams/${id}/picture`)).status, 507);
     assert.ok(await hasAudio(id));
     assert.equal((await find(id)).pictureBytes, 0);

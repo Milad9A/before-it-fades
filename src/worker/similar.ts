@@ -3,6 +3,7 @@
 
 import type { SimilarDream } from "../shared";
 import { HttpError, json } from "./http";
+import { costOfText, creditMessage, isOutOfCredit, spend } from "./limits";
 import { SIMILARITY_MODEL } from "./settings";
 
 /** Shorter vectors than the model's 768 numbers, so comparing with every dream stays well within 10 ms of CPU. */
@@ -19,15 +20,15 @@ const MIN_OTHERS = 6;
 /** How far above the average a dream has to be, in standard deviations. */
 const STANDS_OUT = 1.2;
 
-export async function similarDreams(env: Env, id: string): Promise<Response> {
-  const more = await addMissingVectors(env, id);
+export async function similarDreams(env: Env, account: number, id: string): Promise<Response> {
+  const more = await addMissingVectors(env, account, id);
   if (more) return json({ dreams: [], more });
 
   const { results } = await env.TEXT_DB.prepare(
     `SELECT id, recorded_at, title, vector FROM dream_vectors JOIN dreams ON dreams.id = dream_id
-     ORDER BY dream_id = ? DESC, recorded_at DESC LIMIT ?`,
+     WHERE account_id = ? ORDER BY dream_id = ? DESC, recorded_at DESC LIMIT ?`,
   )
-    .bind(id, MOST_COMPARED)
+    .bind(account, id, MOST_COMPARED)
     .all<{ id: string; recorded_at: number; title: string | null; vector: string }>();
   const [dream, ...others] = results;
   if (dream?.id !== id || others.length < MIN_OTHERS) return json({ dreams: [], more });
@@ -46,19 +47,20 @@ export async function similarDreams(env: Env, id: string): Promise<Response> {
 }
 
 /** Returns whether there are still texts without a vector. The dream that is being looked at goes first. */
-async function addMissingVectors(env: Env, id: string): Promise<boolean> {
+async function addMissingVectors(env: Env, account: number, id: string): Promise<boolean> {
   const { results } = await env.TEXT_DB.prepare(
     `SELECT id, SUBSTR(transcript, 1, ?) AS text FROM dreams
-     WHERE transcript != '' AND NOT EXISTS (SELECT 1 FROM dream_vectors WHERE dream_id = dreams.id)
+     WHERE account_id = ? AND transcript != '' AND NOT EXISTS (SELECT 1 FROM dream_vectors WHERE dream_id = dreams.id)
      ORDER BY id = ? DESC, recorded_at DESC LIMIT ?`,
   )
-    .bind(TEXT_LENGTH, id, BATCH + 1)
+    .bind(TEXT_LENGTH, account, id, BATCH + 1)
     .all<{ id: string; text: string }>();
   const missing = results.slice(0, BATCH);
   if (missing.length === 0) return false;
 
   let vectors: string[];
   try {
+    await spend(env, account, costOfText(0));
     const output = await env.AI.run(SIMILARITY_MODEL, {
       input: missing.map(({ text }) => TASK + text),
       dimensions: DIMENSIONS,
@@ -67,7 +69,7 @@ async function addMissingVectors(env: Env, id: string): Promise<boolean> {
     if (vectors.length !== missing.length) throw new Error(`Got ${vectors.length} vectors for ${missing.length} texts.`);
   } catch (error) {
     console.error("Error while comparing dreams", error);
-    throw new HttpError(503, "The AI couldn’t compare your dreams.");
+    throw new HttpError(503, isOutOfCredit(error) ? creditMessage(error) : "The AI couldn’t compare your dreams.");
   }
   // Only if the text is still the same. It could have been edited in the meantime.
   const insert = env.TEXT_DB.prepare(
