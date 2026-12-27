@@ -1,5 +1,6 @@
 import { processNow } from "./ai";
 import * as dreams from "./dreams";
+import { addExamples, removeExamples } from "./examples";
 import { HttpError, json } from "./http";
 import * as passkeys from "./passkeys";
 import { changeLogin, login, register } from "./password";
@@ -85,6 +86,8 @@ async function handleLoggedIn(
   if (route === "PUT /api/reminder") return saveReminder(request, env, url);
   if (route === "DELETE /api/reminder") return deleteReminder(request, env);
   if (route === "POST /api/reminder/try") return tryReminder(request, env);
+  if (route === "PUT /api/examples") return addExamples(request, env);
+  if (route === "DELETE /api/examples") return removeExamples(env);
   if (route === "GET /api/settings") return readStorage(env);
   if (route === "PUT /api/settings") return saveSettings(request, env);
 

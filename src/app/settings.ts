@@ -48,11 +48,37 @@ function showStorage(storage: StorageInfo): void {
   const bar = $<HTMLProgressElement>("storage-bar");
   bar.max = recordingLimit;
   bar.value = recordingBytes + pictureBytes;
+  showExamples(storage.examples);
   keepSwitch.disabled = false;
   keepSwitch.setAttribute("aria-checked", String(keepRecordings));
   $("keep-note").textContent = keepRecordings
     ? "When the storage is nearly full, the oldest recordings go first. Starred ones and all texts stay."
     : "A new recording is deleted once its text is ready, unless you star it. The ones you already have stay.";
+}
+
+const examplesButton = $<HTMLButtonElement>("examples");
+
+function showExamples(examples: number): void {
+  examplesButton.disabled = false;
+  examplesButton.textContent = examples ? "Remove the example dreams" : "Add example dreams";
+  examplesButton.onclick = () => void changeExamples(examples > 0);
+  $("examples-note").textContent = examples
+    ? `${examples} of your dreams are made up and marked as examples. Your own dreams stay when you remove them.`
+    : "About 50 made-up dreams from the last months, to try out Patterns. You can remove them again, and your own dreams stay.";
+}
+
+async function changeExamples(remove: boolean): Promise<void> {
+  examplesButton.disabled = true;
+  examplesButton.textContent = "One moment…";
+  try {
+    showStorage(await (remove ? api.removeExamples() : api.addExamples()));
+    clearJournal();
+    clearPatterns();
+    status.textContent = remove ? "The example dreams are gone." : "Done. Have a look at Patterns.";
+  } catch (error) {
+    showExamples(remove ? 1 : 0);
+    status.textContent = `That didn’t work: ${messageOf(error)}`;
+  }
 }
 
 async function changeStorage(work: () => Promise<StorageInfo>): Promise<void> {

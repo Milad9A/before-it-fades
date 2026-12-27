@@ -73,8 +73,9 @@ function renderReader(dream: Dream): HTMLElement[] {
   const hasRecording = dream.audioParts > 0;
   const details = [
     formatDate(dream.recordedAt),
-    formatDuration(dream.durationMs),
-    hasRecording ? formatSize(dream.audioBytes) : "recording deleted",
+    ...(dream.example
+      ? ["made-up example"]
+      : [formatDuration(dream.durationMs), hasRecording ? formatSize(dream.audioBytes) : "recording deleted"]),
   ];
   const impression = [
     dream.vividness && `Vividness ${dream.vividness} of ${MAX_VIVIDNESS}`,

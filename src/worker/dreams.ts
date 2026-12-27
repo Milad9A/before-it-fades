@@ -39,6 +39,7 @@ interface DreamRow {
   starred: number;
   vividness: number | null;
   lucid: number;
+  example: number;
 }
 
 const SELECT_DREAM = `SELECT dreams.*, (
@@ -288,6 +289,7 @@ export function toDream(row: DreamRow): Dream {
     starred: row.starred === 1,
     vividness: row.vividness,
     lucid: row.lucid === 1,
+    example: row.example === 1,
     retry: canContinue(row),
   };
 }

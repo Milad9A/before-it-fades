@@ -81,7 +81,7 @@ async function sendIfDue(env: Env, reminder: Reminder, now: number): Promise<voi
     env.TEXT_DB.prepare("UPDATE reminders SET last_day = ? WHERE endpoint = ? AND last_day IS NOT ?").bind(day, reminder.endpoint, day);
   if (!(await mark(clock.day).run()).meta.changes) return;
   const midnight = now - clock.minutes * MINUTE;
-  if (await env.TEXT_DB.prepare("SELECT 1 FROM dreams WHERE recorded_at >= ? LIMIT 1").bind(midnight).first()) return;
+  if (await env.TEXT_DB.prepare("SELECT 1 FROM dreams WHERE recorded_at >= ? AND example = 0 LIMIT 1").bind(midnight).first()) return;
 
   const answer = await push(env, reminder).catch((error) => {
     console.error("The push service can’t be reached", error);

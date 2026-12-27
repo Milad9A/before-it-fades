@@ -30,9 +30,10 @@ export async function readStorage(env: Env): Promise<Response> {
   const usage = await env.TEXT_DB.prepare(
     `SELECT COUNT(*) AS dreams, COALESCE(SUM(audio != 'deleted'), 0) AS recordings,
        COALESCE(SUM(CASE WHEN audio != 'deleted' THEN ${STORED_SIZE} END), 0) AS recordingBytes,
-       COALESCE(SUM(picture_bytes > 0), 0) AS pictures, COALESCE(SUM(picture_bytes), 0) AS pictureBytes
+       COALESCE(SUM(picture_bytes > 0), 0) AS pictures, COALESCE(SUM(picture_bytes), 0) AS pictureBytes,
+       COALESCE(SUM(example), 0) AS examples
      FROM dreams WHERE status != 'uploading'`,
-  ).run<Pick<StorageInfo, "dreams" | "recordings" | "recordingBytes" | "pictures" | "pictureBytes">>();
+  ).run<Pick<StorageInfo, "dreams" | "recordings" | "recordingBytes" | "pictures" | "pictureBytes" | "examples">>();
   return json({
     ...usage.results[0]!,
     recordingLimit: RECORDINGS_LIMIT,

@@ -87,6 +87,7 @@ export function clearPatterns(): void {
   failed.clear();
   status.textContent = "";
   render();
+  shownMonth = undefined;
 }
 
 function render(): void {

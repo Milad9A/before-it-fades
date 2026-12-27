@@ -34,6 +34,8 @@ export interface Dream {
   /** 1 (blurry) to 5 (like real life), or null if you didn't say. */
   vividness: number | null;
   lucid: boolean;
+  /** Made up, to try the app with. */
+  example: boolean;
   /** The server suggests that the app asks it to carry on with this dream. */
   retry: boolean;
 }
@@ -131,6 +133,8 @@ export interface StorageInfo {
   /** For recordings and pictures together. */
   recordingLimit: number;
   textBytes: number;
+  /** How many of the dreams are made up. */
+  examples: number;
   keepRecordings: boolean;
 }
 

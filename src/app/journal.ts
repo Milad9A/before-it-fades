@@ -182,7 +182,7 @@ function renderWaiting(item: WaitingRecording): HTMLElement {
 
 function renderDream(dream: Dream): HTMLElement {
   const open = button("", "open", () => openDream(dream));
-  const when = [formatDate(dream.recordedAt), dream.lucid && "Lucid", dream.starred && "★"].filter(Boolean).join(" · ");
+  const when = [formatDate(dream.recordedAt), dream.example && "Example", dream.lucid && "Lucid", dream.starred && "★"].filter(Boolean).join(" · ");
   open.append(element("span", "when", when), element("span", "headline", headline(dream)));
   if (dream.transcript) open.append(element("span", "snippet", dream.transcript));
   const card = element("li", "dream", "", [open]);

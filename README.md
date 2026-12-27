@@ -43,6 +43,8 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
   by the app and kept in the text database.
 - **Sharing.** The phone draws a dream as a card (`src/app/card.ts`), with or without its text, its picture and
   your name, and opens the share sheet. Nothing is published.
+- **Example dreams.** Settings can add about 50 made-up dreams to try the patterns with
+  (`src/worker/examples.ts`), and remove exactly those again.
 - **Export.** The phone builds a zip with every recording and picture, `dreams.txt` to read and `dreams.json`
   for other apps, or a PDF like a book (`src/app/book.ts`). It draws the pages itself, so any language works,
   and puts the words invisibly on top, so they can be searched. Nothing extra is stored on the server.

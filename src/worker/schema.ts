@@ -61,6 +61,7 @@ const TEXT_MIGRATIONS = [
     `CREATE TABLE reminders (
       endpoint TEXT PRIMARY KEY, app TEXT NOT NULL, time TEXT NOT NULL, time_zone TEXT NOT NULL, last_day TEXT)`,
   ],
+  [`ALTER TABLE dreams ADD COLUMN example INTEGER NOT NULL DEFAULT 0`],
 ];
 
 const RECORDINGS_MIGRATIONS = [

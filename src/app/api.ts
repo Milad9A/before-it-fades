@@ -145,6 +145,13 @@ export async function removePasskey(id: string): Promise<Profile> {
   return (await call("DELETE", `passkeys/${id}`)).json();
 }
 
+export async function addExamples(): Promise<StorageInfo> {
+  return (await call("PUT", "examples", JSON.stringify({ offset: new Date().getTimezoneOffset() }))).json();
+}
+export async function removeExamples(): Promise<StorageInfo> {
+  return (await call("DELETE", "examples")).json();
+}
+
 export async function readPushKey(): Promise<string> {
   return (await (await call("GET", "reminder")).json()).publicKey;
 }

@@ -163,9 +163,39 @@ const test = async ({ url, data, open }) => {
     assert.equal((await api(page, "POST", "recaps/2026-01", { from: 0, to: 86_400_000 })).status, 409, "no dreams back then");
   });
 
-  await step("recaps are in the export, and gone after deleting everything", async () => {
+  await step("example dreams fill the patterns, and go again without touching your own", async () => {
+    const own = async () => (await api(page, "GET", "patterns?since=0")).body.dreams.map(({ id }) => id);
+    const before = await own();
     await tap(page, "Dreams");
     await tap(page, "Profile and settings");
+    await tap(page, "Add example dreams");
+    await page.getByText("Done. Have a look at Patterns.").waitFor();
+    assert.equal((await own()).length, before.length + 48);
+    await api(page, "PUT", "examples", { offset: 0 });
+    assert.equal((await own()).length, before.length + 48, "a second tap doesn't add them twice");
+    const { dreams } = (await api(page, "GET", "dreams")).body;
+    const newest = dreams.find(({ example }) => example);
+    assert.deepEqual([newest.title, newest.status, newest.retry], ["The Last Stop", "tagged", false]);
+    assert.ok([6, 7, 8].includes(new Date(newest.recordedAt).getHours()), "told in the morning");
+    await tap(page, "‹ Dreams");
+    await page.getByText("· Example").first().waitFor();
+    await tap(page, "Patterns");
+    await card.waitFor();
+    assert.ok((await page.locator("#patterns .insight").count()) >= 3);
+    await shot(page, "examples");
+    await page.locator("#patterns .insight").first().scrollIntoViewIfNeeded();
+    await shot(page, "examples-insights");
+    await row("Anna").scrollIntoViewIfNeeded();
+    await shot(page, "examples-rows");
+    await tap(page, "Dreams");
+    await tap(page, "Profile and settings");
+    await tap(page, "Remove the example dreams");
+    await page.getByText("The example dreams are gone.").waitFor();
+    assert.deepEqual(await own(), before);
+    assert.ok(!(await api(page, "GET", "labels")).body.labels.some(({ name }) => name === "Station"));
+  });
+
+  await step("recaps are in the export, and gone after deleting everything", async () => {
     await tap(page, "Export everything");
     const download = page.waitForEvent("download");
     await tap(page, "Save the file");
