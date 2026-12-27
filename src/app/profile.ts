@@ -220,6 +220,7 @@ $("public").addEventListener("click", () => {
   wantsPublic = true;
   usernameNote.textContent = "Choose a username first. It’s how others find you.";
   usernameInput.focus();
+  usernameInput.scrollIntoView({ block: "center" });
 });
 $("share-new").addEventListener("click", () => changePrivacy(true));
 $("share-older").addEventListener("click", () => changePrivacy(true, true));
