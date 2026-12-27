@@ -106,13 +106,34 @@
         <p id="keep-note" class="note"></p>
       </section>
       <section>
+        <h2>Reminder</h2>
+        <button id="reminder" class="switch" type="button" role="switch" aria-checked="false">Remind me</button>
+        <div id="reminder-details" hidden>
+          <input id="reminder-time" type="time" step="300" value="07:00" aria-label="Time of the reminder">
+          <button id="try-reminder" class="quiet" type="button">Send one now</button>
+        </div>
+        <p id="reminder-note" class="note" role="status"></p>
+      </section>
+      <section>
         <h2>Your dreams</h2>
         <button id="export" class="primary" type="button">Export everything</button>
         <p class="note">One zip file with every recording, a text file to read and a data file for other apps.</p>
+        <button id="make-book" class="secondary" type="button">Make a PDF</button>
+        <p class="note">Every dream with its picture, from the first one to the last, to read or print.</p>
         <p id="settings-status" class="status" role="status"></p>
         <button id="delete-everything" class="secondary" type="button">Delete everything</button>
       </section>
       <button id="logout" class="secondary" type="button">Log out</button>
+    </main>
+
+    <main id="card" hidden>
+      <header>
+        <button id="close-card" class="quiet" type="button">‹ Dream</button>
+      </header>
+      <img id="card-preview" alt="">
+      <div id="card-parts" class="chips"></div>
+      <p id="card-status" class="status" role="status"></p>
+      <button id="share-card" class="primary" type="button">Share</button>
     </main>
 
     <main id="profile" hidden>

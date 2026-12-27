@@ -31,3 +31,27 @@ worker.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET" || url.origin !== location.origin || url.pathname.startsWith("/api/")) return;
   event.respondWith(caches.match(url.pathname).then((cached) => cached ?? fetch(event.request)));
 });
+
+// The reminder. It comes without any content, so what it says is up to the app.
+worker.addEventListener("push", (event) => {
+  event.waitUntil(
+    worker.registration.showNotification("What did you dream?", {
+      body: "Tap and tell it before it fades.",
+      icon: "/icon-192.png",
+      tag: "reminder",
+      silent: true,
+    }),
+  );
+});
+
+worker.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const [open] = await worker.clients.matchAll({ type: "window", includeUncontrolled: true });
+      if (!open) return worker.clients.openWindow("/");
+      open.postMessage("record");
+      return open.focus();
+    })(),
+  );
+});

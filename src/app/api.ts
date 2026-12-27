@@ -61,6 +61,17 @@ export async function listDreams(search: Search = {}, before?: number): Promise<
   return (await call("GET", `dreams?${query}`)).json();
 }
 
+/** Newest first. */
+export async function listAllDreams(): Promise<Dream[]> {
+  const dreams: Dream[] = [];
+  for (let more = true; more; ) {
+    const page = await listDreams({}, dreams.at(-1)?.recordedAt);
+    dreams.push(...page.dreams);
+    more = page.more;
+  }
+  return dreams;
+}
+
 export async function readDream(id: string): Promise<Dream> {
   return (await call("GET", `dreams/${id}`)).json();
 }
@@ -127,6 +138,14 @@ export const addFaceId = async (optionsJSON: PublicKeyCredentialCreationOptionsJ
 export async function removePasskey(id: string): Promise<Profile> {
   return (await call("DELETE", `passkeys/${id}`)).json();
 }
+
+export async function readPushKey(): Promise<string> {
+  return (await (await call("GET", "reminder")).json()).publicKey;
+}
+export const saveReminder = (reminder: { endpoint: string; time: string; timeZone: string }) =>
+  call("PUT", "reminder", JSON.stringify(reminder));
+export const deleteReminder = (endpoint: string) => call("DELETE", "reminder", JSON.stringify({ endpoint }));
+export const tryReminder = (endpoint: string) => post("reminder/try", { endpoint });
 
 export async function startUpload(id: string, info: RecordingInfo): Promise<{ saved: boolean }> {
   return (await call("PUT", `dreams/${id}`, JSON.stringify(info))).json();

@@ -1,6 +1,7 @@
 import { FEELINGS, labelKey, MAX_LABEL, MAX_TITLE, MAX_VIVIDNESS, tidyLabel, type Dream, type Label, type LabelKind } from "../shared";
 import { knownLabels } from "./answers";
 import * as api from "./api";
+import { openCard } from "./card";
 import { $, button, confirmTap, element, formatDate, formatDuration, formatSize, messageOf, toggleChip } from "./dom";
 import { carryOn, chipFor, headline, replaceDream } from "./journal";
 import { currentView, show, type View } from "./views";
@@ -117,6 +118,7 @@ function renderReader(dream: Dream): HTMLElement[] {
     }
     actions.append(draw);
   }
+  if (dream.transcript || dream.title) actions.append(button("Share", "quiet", () => void openCard(dream)));
   if (dream.pictureBytes) {
     actions.append(
       button("Delete picture", "quiet", (node) =>

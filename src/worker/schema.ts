@@ -55,6 +55,12 @@ const TEXT_MIGRATIONS = [
     `INSERT INTO account (id) VALUES (1)`,
     `CREATE TABLE login_attempts (address TEXT NOT NULL, at INTEGER NOT NULL)`,
   ],
+  [
+    `CREATE TABLE push_key (id INTEGER PRIMARY KEY CHECK (id = 1), public_key TEXT NOT NULL, private_key TEXT NOT NULL)`,
+    // One for each device that wants a reminder. The endpoint is its address at the push service.
+    `CREATE TABLE reminders (
+      endpoint TEXT PRIMARY KEY, app TEXT NOT NULL, time TEXT NOT NULL, time_zone TEXT NOT NULL, last_day TEXT)`,
+  ],
 ];
 
 const RECORDINGS_MIGRATIONS = [

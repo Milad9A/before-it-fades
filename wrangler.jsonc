@@ -10,6 +10,8 @@
   "build": { "command": "node build.mjs", "watch_dir": "src/app" },
   "assets": { "directory": "dist", "run_worker_first": ["/api/*"] },
   "ai": { "binding": "AI" },
+  // Looks every five minutes whether a reminder is due (src/worker/reminders.ts).
+  "triggers": { "crons": ["*/5 * * * *"] },
   // Both were created in the Cloudflare dashboard with EU jurisdiction. The IDs aren't secret.
   // They have to be here: the token that Workers Builds uses can't look databases up by name.
   "d1_databases": [

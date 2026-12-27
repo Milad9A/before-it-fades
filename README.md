@@ -3,8 +3,8 @@
 Tap once after waking and talk: a dream journal for the iPhone Home Screen. The idea and the
 roadmap are in [the blueprint](Dream_app_blueprint_web_app.pdf). So far it has steps 2, 4 and 5:
 recording, quick questions, automatic text, title and tags, a journal to search and edit, an export of
-everything, patterns with a monthly recap, similar dreams, and pictures of dreams. There is one account,
-with a profile. Step 3, letting friends in, comes later.
+everything, patterns with a monthly recap, similar dreams, pictures of dreams, cards to share, and a
+reminder. There is one account, with a profile. Step 3, letting friends in, comes later.
 
 ## How it works
 
@@ -37,8 +37,15 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
 - **Pictures.** Only drawn when you tap "Draw this dream": Gemma describes a scene without any names,
   and FLUX.1 paints it (`src/worker/pictures.ts`). Pictures share the 450 MB with the recordings, but
   no recording is ever deleted to make room for a picture.
+- **Reminder.** Off until you turn it on in Settings. Every five minutes a Cron Trigger looks whether it is time
+  (`src/worker/reminders.ts`), and sends nothing on days when you have already told a dream. The message goes
+  through Apple's push service without any content: its text is part of the app. The key for signing it is made
+  by the app and kept in the text database.
+- **Sharing.** The phone draws a dream as a card (`src/app/card.ts`), with or without its text, its picture and
+  your name, and opens the share sheet. Nothing is published.
 - **Export.** The phone builds a zip with every recording and picture, `dreams.txt` to read and `dreams.json`
-  for other apps. Nothing extra is stored on the server.
+  for other apps, or a PDF like a book (`src/app/book.ts`). It draws the pages itself, so any language works,
+  and puts the words invisibly on top, so they can be searched. Nothing extra is stored on the server.
 - **Login.** An email address and a password, and optionally a passkey, which the iPhone shows as Face ID.
   A password has to be slow to check, which doesn't fit into the free plan's 10 ms, so the phone does the
   slow part (`src/app/password.ts`) and the server only gets and hashes the result (`src/worker/password.ts`).
@@ -56,8 +63,8 @@ to the address, so after renaming the Worker or the account's workers.dev subdom
 
 ## Checking changes
 
-`npm ci && npm test` checks the types and runs eight scripts side by side, with a stand-in for Workers
-AI: `account`, `capture`, `journal`, `patterns` and `extras` use the whole app in a browser, `insights` checks the counting,
+`npm ci && npm test` checks the types and runs nine scripts side by side, with a stand-in for Workers
+AI: `account`, `capture`, `journal`, `patterns`, `extras` and `share` use the whole app in a browser, `insights` checks the counting,
 `storage` checks which recordings are deleted, and `upgrade` opens a database of the first version in
 the current one.
-The browser scripts need Playwright with Chromium installed on the machine.
+The browser scripts need Playwright with Chromium, `unzip` and `pdftotext` installed on the machine.

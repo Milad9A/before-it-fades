@@ -7,6 +7,7 @@ import { readPatterns, writeRecap } from "./patterns";
 import { deletePicture, drawPicture, readPicture } from "./pictures";
 import { readProfile, saveProfile } from "./profile";
 import { readStorage, saveSettings } from "./recordings";
+import { deleteReminder, readPushKey, saveReminder, sendReminders, tryReminder } from "./reminders";
 import { ensureSchema } from "./schema";
 import { logout, requireSession, type Session } from "./sessions";
 import { similarDreams } from "./similar";
@@ -22,6 +23,10 @@ export default {
       console.error("Unexpected error", error);
       return json({ error: "Something went wrong on the server." }, { status: 500 });
     }
+  },
+  async scheduled({ scheduledTime }, env): Promise<void> {
+    await ensureSchema(env);
+    await sendReminders(env, scheduledTime);
   },
 } satisfies ExportedHandler<Env>;
 
@@ -76,6 +81,10 @@ async function handleLoggedIn(
   if (route === "GET /api/patterns") return readPatterns(env, url);
   const [, month] = route.match(/^POST \/api\/recaps\/(\d{4}-\d{2})$/) ?? [];
   if (month) return writeRecap(request, env, month);
+  if (route === "GET /api/reminder") return readPushKey(env);
+  if (route === "PUT /api/reminder") return saveReminder(request, env, url);
+  if (route === "DELETE /api/reminder") return deleteReminder(request, env);
+  if (route === "POST /api/reminder/try") return tryReminder(request, env);
   if (route === "GET /api/settings") return readStorage(env);
   if (route === "PUT /api/settings") return saveSettings(request, env);
 

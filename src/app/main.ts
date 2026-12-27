@@ -4,6 +4,7 @@ import { $ } from "./dom";
 import "./login";
 import "./patterns";
 import { refreshProfile } from "./profile";
+import { refreshReminder } from "./reminder";
 import "./settings";
 import { currentView, isKnown, setKnown, show } from "./views";
 
@@ -14,6 +15,7 @@ async function start(): Promise<void> {
   if (isKnown()) {
     show("capture");
     void refreshProfile();
+    void refreshReminder().catch(() => {});
     return syncAndReport();
   }
   try {
@@ -49,6 +51,11 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("controllerchange", () => {
     outdated = updating;
     if (currentView() === "capture") reloadIfOutdated();
+  });
+  // Somebody tapped the reminder while the app was still open. A dream that is being edited stays there.
+  navigator.serviceWorker.addEventListener("message", () => {
+    const view = currentView();
+    if (view === "journal" || view === "patterns") show("capture");
   });
 }
 

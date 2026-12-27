@@ -72,6 +72,41 @@ function recap(message: string) {
   return { choices: [{ message: { role: "assistant", content: JSON.stringify(answer) } }] };
 }
 
+// ---- A stand-in for Apple's push service. It checks the signature, like the real one. ----
+
+const pushes: { path: string; claims: object; headers: object; bytes: number }[] = [];
+let busy = true;
+const realFetch = globalThis.fetch;
+
+globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  const request = new Request(input, init);
+  const url = new URL(request.url);
+  if (url.hostname !== "web.push.apple.com") return realFetch(request);
+  if (url.pathname === "/gone") return Response.json({ reason: "Unregistered" }, { status: 410 });
+  if (url.pathname === "/refused") return Response.json({ reason: "BadJwtToken" }, { status: 403 });
+  if (url.pathname === "/busy" && busy) return (busy = false), new Response(null, { status: 503 });
+
+  const [, header, claims, signature, key] =
+    request.headers.get("authorization")?.match(/^vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)$/) ?? [];
+  const bytes = (text = "") => Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (char) => char.charCodeAt(0));
+  const publicKey = await crypto.subtle.importKey("raw", bytes(key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  const signed = new TextEncoder().encode(`${header}.${claims}`);
+  if (!(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, bytes(signature), signed))) {
+    return Response.json({ reason: "BadJwtToken" }, { status: 403 });
+  }
+  pushes.push({
+    path: url.pathname,
+    claims: JSON.parse(new TextDecoder().decode(bytes(claims))),
+    headers: Object.fromEntries(request.headers),
+    bytes: (await request.arrayBuffer()).byteLength,
+  });
+  return new Response(null, { status: 201 });
+};
+
 export default {
-  fetch: (request, env, ctx) => worker.fetch(request, { ...env, AI } as unknown as Env, ctx),
+  fetch: (request, env, ctx) => {
+    if (request.url.endsWith("/api/test-pushes")) return Response.json(pushes.splice(0));
+    return worker.fetch(request, { ...env, AI } as unknown as Env, ctx);
+  },
+  scheduled: (controller, env) => worker.scheduled(controller, env),
 } satisfies ExportedHandler<Env>;

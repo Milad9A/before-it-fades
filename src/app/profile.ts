@@ -38,6 +38,7 @@ export async function refreshProfile(): Promise<string | undefined> {
   }
 }
 
+export const currentProfile = () => ({ name: shown.name, pictureUrl: pictureUrl(shown.picture) });
 export const forgetProfile = () => localStorage.removeItem(KEPT);
 
 function showProfile(next: Profile): void {
