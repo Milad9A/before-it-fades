@@ -33,7 +33,7 @@ await withServer(8791, data, async (url) => {
   await step("an account from before there were passwords gets one, and stays logged in", async () => {
     const { body: before } = await call(url, "GET", "profile");
     const passkey = { id: OLD_PASSKEY, createdAt: before.passkeys[0].createdAt, current: true };
-    assert.deepEqual(before, { account: 1, name: "", picture: "owl", email: null, public: false, needsPassword: false, passkeys: [passkey] });
+    assert.deepEqual(before, { account: 1, name: "", picture: "owl", email: null, public: false, username: null, followers: 0, needsPassword: false, passkeys: [passkey] });
     const login = { email: EMAIL, key: "k".repeat(43) };
     const logIn = () => call(url, "POST", "login", login);
     assert.equal((await logIn()).status, 403);

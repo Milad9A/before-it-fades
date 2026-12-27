@@ -134,14 +134,15 @@
       <h1>What is stored about you</h1>
       <section>
         <h2>What you put in</h2>
-        <p>Your email address, only for logging in. A name and a picture, if you add them. Your dreams: recordings, texts, tags, pictures and monthly recaps.</p>
+        <p>Your email address, only for logging in. A name, a username and a picture, if you add them, and whom you follow. Your dreams: recordings, texts, tags, pictures and monthly recaps.</p>
         <p>Your password never leaves your phone. The server only gets something that is calculated from it.</p>
       </section>
       <section>
         <h2>Who can see it</h2>
         <p>Only you, as long as your account is private. Every account starts that way.</p>
-        <p>If you make it public, everybody with an account can read the dreams that you share: title, text, tags, picture and day, with your name and picture. New dreams are shared an hour after you told them, and you can keep any dream to yourself. Your recordings, email address and patterns always stay private.</p>
-        <p>You can go back to private at any time. Then nobody can open your dreams any more, but somebody may have copied one before.</p>
+        <p>If you make it public, everybody with an account can read the dreams that you share: title, text, tags, picture and day, with your name, username and picture. They can also search for you and follow you. New dreams are shared an hour after you told them, and you can keep any dream to yourself. Your recordings, email address and patterns always stay private.</p>
+        <p>If you follow people, they only see how many follow them, and not that it’s you.</p>
+        <p>You can go back to private at any time. Then nobody can find you or open your dreams any more, but somebody may have copied one before.</p>
         <p>The dreams aren’t end-to-end encrypted, because the server writes the text. So whoever runs the app could technically open the database.</p>
       </section>
       <section>
@@ -196,6 +197,16 @@
     <main id="discover" hidden>
       <button id="discover-back" class="quiet" type="button" hidden>‹ Discover</button>
       <h1 id="discover-title">Discover</h1>
+      <div id="about-person" hidden></div>
+      <button id="follow" class="secondary" type="button" hidden>Follow</button>
+      <div id="discover-tools">
+        <input id="find-people" type="search" placeholder="Find people" aria-label="Find people by username or name" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <div id="discover-choice" class="choice">
+          <button id="everybody" class="chip" type="button" aria-pressed="true">Everybody</button>
+          <button id="following" class="chip" type="button" aria-pressed="false">Following</button>
+        </div>
+      </div>
+      <ul id="people"></ul>
       <p id="discover-status" class="status" role="status"></p>
       <ol id="public-dreams"></ol>
       <button id="older-public" class="secondary" type="button" hidden>Show older dreams</button>
@@ -272,6 +283,11 @@
           <label for="name">Name</label>
           <input id="name" type="text" autocomplete="nickname" autocorrect="off" spellcheck="false" maxlength="40" enterkeyhint="done">
         </form>
+        <form id="username-form">
+          <label for="username">Username</label>
+          <input id="username" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="21" enterkeyhint="done">
+          <p id="username-note" class="note"></p>
+        </form>
       </section>
       <section>
         <h2>Picture</h2>
@@ -288,7 +304,7 @@
         <p id="privacy-note" class="note">Only you can read your dreams.</p>
         <button id="see-public" class="secondary" type="button" hidden>See what others see</button>
         <div id="go-public" class="card" hidden>
-          <p>Everybody with an account can then read the dreams that you share: title, text, tags and picture, with your name. <span id="nameless">You have no name yet, so it would say “Somebody”.</span></p>
+          <p>Everybody with an account can then read the dreams that you share: title, text, tags and picture, with your name and picture. They can find you by your name or username, and follow you.</p>
           <p>Your recordings, email and patterns stay private. You can keep any dream to yourself, and new ones only show up after an hour.</p>
           <p class="note">Dreams often name other people. Would they be fine with it?</p>
           <button id="share-new" class="primary" type="button">Share new dreams from now on</button>

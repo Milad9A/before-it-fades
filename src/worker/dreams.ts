@@ -267,12 +267,9 @@ export async function listDreams(env: Env, account: number, url: URL): Promise<R
     values.push(account, kind, name);
   }
   // Every word has to appear somewhere: in the title, the text or the tags.
-  // SQLite only ignores case for plain Latin letters, so a word like "über" is also tried as "Über".
   for (const word of (url.searchParams.get("q") ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8)) {
     conditions.push(`(INSTR(${SEARCH_TEXT}, LOWER(?)) OR INSTR(${SEARCH_TEXT}, LOWER(?)))`);
-    const lower = word.toLocaleLowerCase();
-    const [first = ""] = lower;
-    values.push(lower, first.toLocaleUpperCase() + lower.slice(first.length));
+    values.push(...spellings(word));
   }
 
   const { results } = await env.TEXT_DB.prepare(
@@ -284,6 +281,13 @@ export async function listDreams(env: Env, account: number, url: URL): Promise<R
     dreams: results.slice(0, DREAMS_PER_PAGE).map(toDream),
     more: results.length > DREAMS_PER_PAGE,
   });
+}
+
+/** SQLite only ignores case for plain Latin letters, so a word like "über" is also tried as "Über". */
+export function spellings(word: string): [string, string] {
+  const lower = word.toLocaleLowerCase();
+  const [first = ""] = lower;
+  return [lower, first.toLocaleUpperCase() + lower.slice(first.length)];
 }
 
 export const readDream = async (env: Env, id: string): Promise<Response> => json(toDream(await findDream(env, id)));

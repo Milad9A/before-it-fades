@@ -1,5 +1,5 @@
 import { startAuthentication, startRegistration, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
-import type { Answers, Dream, DreamEdit, Label, PatternData, Profile, PublicDream, Recap, RecordingInfo, SimilarDream, StorageInfo } from "../shared";
+import type { Answers, Dream, DreamEdit, Label, PatternData, Person, Profile, PublicDream, Recap, RecordingInfo, SimilarDream, StorageInfo } from "../shared";
 
 export class ApiError extends Error {
   /** Status 0 means the server couldn't be reached. */
@@ -113,12 +113,29 @@ export async function shareDream(id: string, isPublic: boolean): Promise<Dream> 
   return (await call("PUT", `dreams/${id}/public`, JSON.stringify({ public: isPublic }))).json();
 }
 
-/** What others share, the newest first. */
-export async function listPublic(account?: number, before?: number): Promise<{ dreams: PublicDream[]; more: boolean }> {
+export interface PublicPage {
+  dreams: PublicDream[];
+  more: boolean;
+  /** Only when asked for one account, and null if it is private. */
+  person?: Person | null;
+}
+
+/** What others share, the newest first: everybody, the people you follow, or one account. */
+export async function listPublic({ account, following }: { account?: number; following?: boolean }, before?: number): Promise<PublicPage> {
   const query = new URLSearchParams();
   if (account) query.set("account", `${account}`);
+  if (following) query.set("following", "yes");
   if (before) query.set("before", `${before}`);
   return (await call("GET", `public?${query}`)).json();
+}
+
+/** People with a public account, by username or name. Without any words, it's the ones you follow. */
+export async function findPeople(words = ""): Promise<Person[]> {
+  return (await (await call("GET", `public/people?${new URLSearchParams({ q: words })}`)).json()).people;
+}
+
+export async function follow(account: number, following: boolean): Promise<{ following: boolean }> {
+  return (await call(following ? "PUT" : "DELETE", `follows/${account}`)).json();
 }
 
 export async function deleteRecording(id: string): Promise<Dream> {
@@ -142,7 +159,7 @@ export async function readProfile(): Promise<Profile> {
   return (await call("GET", "profile")).json();
 }
 
-export async function saveProfile(change: { name?: string; picture?: string }): Promise<Profile> {
+export async function saveProfile(change: { name?: string; username?: string; picture?: string }): Promise<Profile> {
   return (await call("PATCH", "profile", JSON.stringify(change))).json();
 }
 

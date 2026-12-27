@@ -30,6 +30,9 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
   finds what is shared under Discover: title, text, tags, picture and day, an hour after the dream was told, and never a
   recording, an email address or an example dream. All of that goes through one condition, `PUBLIC_DREAMS` in
   `src/worker/people.ts`. Going back to private takes everything back at once.
+- **People.** A public account needs a username, which belongs to one account only. Discover finds people by username or
+  name, and has a list with only the dreams of the people you follow (`src/worker/people.ts`). Private accounts can't be
+  found or followed. Whoever is followed only sees how many people do that.
 - **Fair shares.** Everybody uses the free plan of one Cloudflare account, so `src/worker/settings.ts` sets limits:
   100 accounts, and for each person 50 MB of recordings, 30 dreams a day and about 1,000 of the 10,000 daily
   AI units (`src/worker/limits.ts`). When the storage that everybody shares is full, new recordings only stay until
@@ -79,9 +82,9 @@ to the address, so after renaming the Worker or the account's workers.dev subdom
 
 ## Checking changes
 
-`npm ci && npm test` checks the types and runs twelve scripts side by side, with a stand-in for Workers
-AI: `account`, `people`, `public`, `capture`, `journal`, `patterns`, `extras` and `share` use the whole app in a browser, `insights` checks the counting,
+`npm ci && npm test` checks the types and runs thirteen scripts side by side, with a stand-in for Workers
+AI: `account`, `people`, `public`, `follow`, `capture`, `journal`, `patterns`, `extras` and `share` use the whole app in a browser, `insights` checks the counting,
 `storage` checks which recordings are deleted, `upgrade` opens a database of the first version in
-the current one, `accounts` one of the last version that had only one account, and `public` one of the last version
-where every account was private.
+the current one, `accounts` one of the last version that had only one account, `public` one of the last version
+where every account was private, and `follow` one of the last version without usernames.
 The browser scripts need Playwright with Chromium, `unzip` and `pdftotext` installed on the machine.

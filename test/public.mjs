@@ -65,7 +65,12 @@ await withApp(8801, async ({ url, context, open }) => {
   await step("going public asks first, and then only shares new dreams", async () => {
     await openProfile();
     await tap(me, "Public");
+    await says(me, "Choose a username first.");
+    assert.equal(await status(me, "PUT", "profile/public", { public: true }), 409, "the server wants one as well");
+    await me.fill("#username", "@Luna_Moon");
+    await me.press("#username", "Enter");
     await says(me, "Everybody with an account can then read the dreams that you share");
+    assert.equal(await me.inputValue("#username"), "luna_moon");
     assert.equal(await me.getAttribute("#private", "aria-pressed"), "true", "it's still private while the app asks");
     await me.locator("#go-public").scrollIntoViewIfNeeded();
     await shot(me, "go-public");
@@ -124,7 +129,7 @@ await withApp(8801, async ({ url, context, open }) => {
     assert.ok(pictureBytes > 0);
     assert.deepEqual(rest, {
       id: SEA, recordedAt: yesterday, title: "A Green Sky", transcript: DREAMS[0].transcript, lucid: false,
-      labels: [{ kind: "person", name: "Anna" }], person: { account: 1, name: "Luna", picture: "fox" },
+      labels: [{ kind: "person", name: "Anna" }], person: { account: 1, name: "Luna", username: "luna_moon", picture: "fox", following: false },
     });
     assert.equal(await status(friend, "GET", `public/picture/${SEA}`), 200);
     for (const id of [EXAM, SECRET, EXAMPLE, fresh.id]) assert.equal(await status(friend, "GET", `public/picture/${id}`), 404);

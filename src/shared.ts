@@ -65,6 +65,10 @@ export interface Profile {
   /** Whether others may read the dreams that you share. */
   public: boolean;
   name: string;
+  /** Null until one is chosen. A public account needs one. */
+  username: string | null;
+  /** How many people follow you. Nobody gets to know who. */
+  followers: number;
   /** One of the animals, or a photo as base64 text. */
   picture: string;
   /** Null until there is a password. */
@@ -77,6 +81,8 @@ export interface Profile {
 /** The pictures to choose from: public/animal-<name>.svg. */
 export const ANIMALS = ["owl", "cat", "fox", "rabbit", "bear", "panda", "koala", "penguin", "dog", "sheep", "hedgehog", "frog"];
 export const MAX_NAME = 40;
+export const tidyUsername = (text: string) => text.trim().replace(/^@/, "").toLowerCase();
+export const isUsername = (text: string) => /^[a-z0-9_]{3,20}$/.test(text);
 /** Of a photo as base64 text. The app makes photos small, about a third of this. */
 export const MAX_PHOTO = 150_000;
 
@@ -133,8 +139,12 @@ export interface SimilarDream {
 export interface Person {
   account: number;
   name: string;
+  /** Null for accounts that went public before there were usernames. */
+  username: string | null;
   /** One of the animals, or "photo". */
   picture: string;
+  /** Whether you follow this person. */
+  following: boolean;
 }
 
 /** What others see of a dream. Never the recording. */

@@ -139,6 +139,14 @@ export const TEXT_MIGRATIONS = [
     `DROP TABLE settings`,
     `DROP TABLE used_setup_codes`,
   ],
+  [
+    // Always in lower case. Empty until somebody chooses one.
+    `ALTER TABLE accounts ADD COLUMN username TEXT`,
+    `CREATE UNIQUE INDEX accounts_by_username ON accounts (username)`,
+    `CREATE TABLE follows (
+      follower_id INTEGER NOT NULL, followed_id INTEGER NOT NULL, PRIMARY KEY (follower_id, followed_id)) WITHOUT ROWID`,
+    `CREATE INDEX follows_by_followed ON follows (followed_id)`,
+  ],
 ];
 
 export const RECORDINGS_MIGRATIONS = [

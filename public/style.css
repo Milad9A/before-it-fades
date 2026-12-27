@@ -206,7 +206,7 @@ progress { width: 100%; height: 0.5rem; border: 0; border-radius: 0.25rem; overf
 #card .status { margin: 0.5rem 0; text-align: center; }
 
 /* Profile */
-.avatar { display: block; border-radius: 50%; object-fit: cover; background: var(--night-raised); }
+.avatar, .face { display: block; flex: none; border-radius: 50%; object-fit: cover; background: var(--night-raised); }
 #open-settings { flex: none; padding: 0; border-radius: 50%; }
 #open-profile { display: flex; align-items: center; gap: 1rem; width: 100%; text-align: start; }
 #open-profile::after { content: "›"; margin-left: auto; font-size: 1.5rem; color: var(--text-dim); }
@@ -267,7 +267,23 @@ progress { width: 100%; height: 0.5rem; border: 0; border-radius: 0.25rem; overf
 /* Dreams of others */
 #discover-back { margin-bottom: 1rem; }
 #discover-status { margin-top: 0.5rem; }
-.byline { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; padding: 0; color: var(--text-dim); }
+.byline { display: flex; align-items: center; gap: 0.6rem; max-width: 100%; min-height: 2.75rem; padding: 0; color: var(--text-dim); }
+.byline span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.byline .handle { flex: 1 1 0; min-width: 3rem; opacity: 0.75; font-size: 0.92rem; text-align: start; }
+#discover-tools, #about-person { margin-top: 0.75rem; }
+#discover-choice { margin-top: 0.6rem; }
+#about-person { display: flex; align-items: center; gap: 1rem; color: var(--text-dim); }
+#follow { margin-top: 1rem; }
+#follow[aria-pressed="false"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+#people { padding: 0; list-style: none; }
+#people:empty { display: none; }
+#people li { padding: 0.35rem 0; border-top: 1px solid var(--line); }
+#people .byline { width: 100%; min-height: 3.25rem; color: var(--text); }
+#people .handle { color: var(--text-dim); }
+#people.side-by-side { display: flex; gap: 1.25rem; margin: 0.75rem -1.25rem 0; padding: 0 1.25rem; overflow-x: auto; scrollbar-width: none; }
+#people.side-by-side:empty { display: none; }
+#people.side-by-side li { flex: none; max-width: 14rem; border: 0; }
+.side-by-side .handle { display: none; }
 #public-dream .chips { margin-top: 1.5rem; }
 span.chip { display: grid; place-items: center; }
 

@@ -1,21 +1,24 @@
 // Your name and picture, who can read your dreams, and how you log in.
 
-import { ANIMALS, type Passkey, type Profile } from "../shared";
+import { ANIMALS, tidyUsername, type Passkey, type Profile } from "../shared";
 import * as api from "./api";
 import { discover } from "./discover";
 import { $, button, confirmTap, element, messageOf, tell } from "./dom";
 import { deriveKey } from "./password";
 import { onShow, show } from "./views";
 
-type Shown = Pick<Profile, "name" | "picture" | "email" | "public">;
+type Shown = Pick<Profile, "name" | "username" | "picture" | "email" | "public" | "followers">;
 
 /** Kept on the phone, so your picture is there at once and without a connection. */
 const KEPT = "profile";
-const NOBODY: Shown = { name: "", picture: ANIMALS[0]!, email: null, public: false };
+const NOBODY: Shown = { name: "", username: null, picture: ANIMALS[0]!, email: null, public: false, followers: 0 };
 let shown: Shown = { ...NOBODY, ...JSON.parse(localStorage.getItem(KEPT) ?? "{}") };
 let profile: Profile | undefined;
 
 const nameInput = $<HTMLInputElement>("name");
+const usernameInput = $<HTMLInputElement>("username");
+const usernameNote = $("username-note");
+const USERNAME_NOTE = "Letters, numbers and _. Others can find you by it once your account is public.";
 const photoInput = $<HTMLInputElement>("photo");
 const status = $("profile-status");
 const loginForm = $<HTMLFormElement>("change-login");
@@ -27,6 +30,7 @@ $("close-profile").addEventListener("click", () => show("settings"));
 
 onShow("profile", () => {
   status.textContent = "";
+  usernameNote.textContent = USERNAME_NOTE;
   closeForms();
   askToGoPublic(false);
   void refreshProfile().then((problem) => (status.textContent = problem ?? ""));
@@ -53,7 +57,8 @@ export function forgetProfile(): void {
 
 function showProfile(next: Profile): void {
   profile = next;
-  shown = { name: next.name, picture: next.picture, email: next.email, public: next.public };
+  const { name, username, picture, email, public: isPublic, followers } = next;
+  shown = { name, username, picture, email, public: isPublic, followers };
   localStorage.setItem(KEPT, JSON.stringify(shown));
   render();
 }
@@ -83,11 +88,12 @@ const animals = ANIMALS.map((animal) => {
 $("animals").append(...animals);
 
 function render(): void {
-  const { name, picture, email } = shown;
+  const { name, username, picture, email } = shown;
   for (const image of document.querySelectorAll<HTMLImageElement>("img.avatar")) image.src = pictureUrl(picture);
   $("profile-name").textContent = name || "Your profile";
   $("profile-email").textContent = email ?? "Name, picture and login";
   if (document.activeElement !== nameInput) nameInput.value = name;
+  if (document.activeElement !== usernameInput) usernameInput.value = username ?? "";
   for (const [index, node] of animals.entries()) node.setAttribute("aria-pressed", String(ANIMALS[index] === picture));
   renderPrivacy();
   if (profile) renderLogin(profile);
@@ -106,6 +112,28 @@ nameInput.addEventListener("change", () => void save({ name: nameInput.value }))
 $<HTMLFormElement>("name-form").addEventListener("submit", (event) => {
   event.preventDefault();
   nameInput.blur(); // closes the keyboard, and saves
+});
+
+/** Set after tapping Public without a username. */
+let wantsPublic = false;
+
+usernameInput.addEventListener("change", async () => {
+  usernameNote.textContent = "Saving…";
+  try {
+    showProfile(await api.saveProfile({ username: tidyUsername(usernameInput.value) }));
+    usernameInput.value = shown.username ?? "";
+    usernameNote.textContent = shown.username ? `Saved. You’re @${shown.username} now.` : USERNAME_NOTE;
+    if (wantsPublic && shown.username) {
+      askToGoPublic(true);
+      goPublic.scrollIntoView({ block: "center" });
+    }
+  } catch (error) {
+    usernameNote.textContent = messageOf(error); // what was typed stays there, so it can be changed
+  }
+});
+$<HTMLFormElement>("username-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  usernameInput.blur();
 });
 
 $("choose-photo").addEventListener("click", () => photoInput.click());
@@ -151,15 +179,20 @@ function renderPrivacy(): void {
   $("private").setAttribute("aria-pressed", String(!shown.public));
   $("public").setAttribute("aria-pressed", String(shown.public));
   $("privacy-note").textContent = shown.public
-    ? "Everybody with an account can read the dreams that you share. You decide for each dream, when you open it."
+    ? `Everybody with an account can read the dreams that you share. You decide for each dream, when you open it. ${followers()}`
     : "Only you can read your dreams.";
   $("privacy-note").hidden = !goPublic.hidden;
   $("see-public").hidden = $("capture-public").hidden = !shown.public;
 }
 
+function followers(): string {
+  const { followers } = shown;
+  return followers === 0 ? "Nobody follows you yet." : followers === 1 ? "1 person follows you." : `${followers} people follow you.`;
+}
+
 function askToGoPublic(asking: boolean): void {
+  wantsPublic = false;
   goPublic.hidden = !asking;
-  $("nameless").hidden = shown.name !== "";
   $("public-status").textContent = "";
   renderPrivacy();
 }
@@ -182,13 +215,19 @@ $("private").addEventListener("click", () => {
   if (shown.public) void changePrivacy(false);
 });
 $("public").addEventListener("click", () => {
-  if (!shown.public) askToGoPublic(true);
+  if (shown.public) return;
+  if (shown.username) return askToGoPublic(true);
+  wantsPublic = true;
+  usernameNote.textContent = "Choose a username first. It’s how others find you.";
+  usernameInput.focus();
 });
 $("share-new").addEventListener("click", () => changePrivacy(true));
 $("share-older").addEventListener("click", () => changePrivacy(true, true));
 $("stay-private").addEventListener("click", () => askToGoPublic(false));
 $("see-public").addEventListener("click", () => {
-  if (profile) discover({ account: profile.account, name: shown.name, picture: ANIMALS.includes(shown.picture) ? shown.picture : "photo" });
+  if (!profile) return;
+  const { account, name, username, picture } = profile;
+  discover({ account, name, username, picture: ANIMALS.includes(picture) ? picture : "photo", following: false });
 });
 
 // ---- Email and password ----
