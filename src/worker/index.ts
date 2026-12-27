@@ -4,18 +4,18 @@ import { addExamples, removeExamples } from "./examples";
 import { HttpError, json } from "./http";
 import { forgetOldCounts } from "./limits";
 import * as passkeys from "./passkeys";
-import { changeLogin, join, login, register } from "./password";
+import { changeLogin, join, login } from "./password";
 import { readPatterns, writeRecap } from "./patterns";
-import { leave, readPeople, savePeople } from "./people";
+import { listPublic, readPhoto, readPublicPicture } from "./people";
 import { deletePicture, drawPicture, readPicture } from "./pictures";
-import { readProfile, saveProfile } from "./profile";
+import { leave, readProfile, saveProfile, setPublic } from "./profile";
 import { readStorage, saveSettings } from "./recordings";
 import { deleteReminder, readPushKey, saveReminder, sendReminders, tryReminder } from "./reminders";
 import { ensureSchema } from "./schema";
 import { logout, requireSession, type Session } from "./sessions";
 import { similarDreams } from "./similar";
 
-const DREAM_PATH = /^\/api\/dreams\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/(complete|process|answers|star|recording|picture|similar|parts\/(\d{1,3})))?$/;
+const DREAM_PATH = /^\/api\/dreams\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\/(complete|process|answers|star|public|recording|picture|similar|parts\/(\d{1,3})))?$/;
 
 export default {
   async fetch(request, env, ctx): Promise<Response> {
@@ -47,8 +47,6 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   switch (route) {
     case "POST /api/join":
       return join(request, env);
-    case "POST /api/register":
-      return register(request, env);
     case "POST /api/login":
       return login(request, env);
     case "POST /api/login/options":
@@ -77,8 +75,11 @@ async function handleLoggedIn(
   const { account } = session;
   if (route === "GET /api/session") return json({ account });
   if (route === "DELETE /api/account") return leave(request, env, session);
-  if (route === "GET /api/people") return readPeople(env, session);
-  if (route === "PUT /api/people") return savePeople(request, env, session);
+  if (route === "PUT /api/profile/public") return setPublic(request, env, session);
+  if (route === "GET /api/public") return listPublic(env, url);
+  const [, what, which] = route.match(/^GET \/api\/public\/(photo|picture)\/([\w-]{1,36})$/) ?? [];
+  if (what === "photo") return readPhoto(env, Number(which));
+  if (what === "picture") return readPublicPicture(env, which!);
   if (route === "GET /api/dreams") return dreams.listDreams(env, account, url);
   if (route === "DELETE /api/dreams") return dreams.deleteEverything(env, account);
   if (route === "GET /api/labels") return dreams.listLabels(env, account);
@@ -109,6 +110,7 @@ async function handleLoggedIn(
     if (request.method === "DELETE" && !action) return dreams.deleteDream(env, account, id);
     if (request.method === "PUT" && action === "answers") return dreams.saveAnswers(request, env, id);
     if (request.method === "PUT" && action === "star") return dreams.starDream(request, env, id);
+    if (request.method === "PUT" && action === "public") return dreams.shareDream(request, env, id);
     if (request.method === "DELETE" && action === "recording") return dreams.deleteRecording(env, id);
     if (request.method === "GET" && action === "similar") return similarDreams(env, account, id);
     if (request.method === "GET" && action === "picture") return readPicture(env, id);

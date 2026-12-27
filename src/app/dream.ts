@@ -4,6 +4,7 @@ import * as api from "./api";
 import { openCard } from "./card";
 import { $, button, confirmTap, element, formatDate, formatDuration, formatSize, messageOf, toggleChip } from "./dom";
 import { carryOn, chipFor, headline, replaceDream } from "./journal";
+import { isPublic } from "./profile";
 import { currentView, show, type View } from "./views";
 
 const GROUPS: { heading: string; kinds: LabelKind[]; add: string }[] = [
@@ -103,6 +104,8 @@ function renderReader(dream: Dream): HTMLElement[] {
     }
   }
 
+  if (isPublic() && !dream.example) parts.push(...renderSharing(dream));
+
   const actions = element("div", "actions");
   if (player) parts.push(player);
   else if (hasRecording) actions.append(button("Listen", "quiet", (node) => void listen(dream, node)));
@@ -152,6 +155,18 @@ function renderReader(dream: Dream): HTMLElement[] {
   parts.push(actions, status, similar);
   void loadSimilar(dream);
   return parts;
+}
+
+/** Only in a public account. In a private one nobody can read anything anyway. */
+function renderSharing(dream: Dream): HTMLElement[] {
+  const toggle = button("Others can read this", "switch", () => {
+    toggle.disabled = true;
+    void change(() => api.shareDream(dream.id, !dream.public));
+  });
+  toggle.setAttribute("role", "switch");
+  toggle.setAttribute("aria-checked", String(dream.public));
+  const note = dream.public ? "From an hour after you told it, and never the recording." : "Only you can read this dream.";
+  return [element("section", "", "", [toggle, element("p", "note", note)])];
 }
 
 // ---- The picture ----

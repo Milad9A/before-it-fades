@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { api, listDreams, register, shot, tap, withApp } from "./browser.mjs";
+import { api, listDreams, shot, tap, useOldLogin, withApp } from "./browser.mjs";
 import { call, seedVersion1, step, until } from "./harness.mjs";
 
 const HOUR = 3_600_000;
@@ -37,7 +37,7 @@ const test = async ({ url, data, open }) => {
 
   await step("some dreams to compare", async () => {
     await Promise.all(dreams.map(({ id, title }) => call(url, "PATCH", `dreams/${id}`, { title })));
-    await register(page);
+    await useOldLogin(page);
     await tap(page, "Dreams");
   });
 

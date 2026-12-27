@@ -1,12 +1,9 @@
-// Inviting friends. Whoever set up the app also sees how many people use it, and can close it for new ones.
+// Sends friends the link to the app.
 
-import * as api from "./api";
-import { $, messageOf } from "./dom";
-import { isOwner } from "./profile";
+import { $ } from "./dom";
 
 const note = $("invite-note");
 const usualNote = note.textContent!;
-const joining = $<HTMLButtonElement>("joining");
 
 $("invite").addEventListener("click", async () => {
   const link = { title: "Before It Fades", text: "A dream journal: wake up, tap once and tell it.", url: location.origin };
@@ -19,25 +16,4 @@ $("invite").addEventListener("click", async () => {
   }
 });
 
-async function showPeople(work: () => ReturnType<typeof api.readPeople>): Promise<void> {
-  joining.disabled = true;
-  try {
-    const { accounts, most, open } = await work();
-    joining.setAttribute("aria-checked", String(open));
-    $("people-note").textContent =
-      `Accounts: ${accounts} of ${most}, yours included. ` +
-      (open ? "Anybody with the link can join." : "Nobody new can join. Whoever has an account keeps it.");
-    joining.disabled = false;
-  } catch (error) {
-    $("people-note").textContent = messageOf(error);
-  }
-}
-
-joining.addEventListener("click", () => showPeople(() => api.setJoining(joining.getAttribute("aria-checked") !== "true")));
-
-/** Settings are open, and it's known whose they are. */
-export function showFriends(): void {
-  note.textContent = usualNote;
-  $("people").hidden = !isOwner();
-  if (isOwner()) void showPeople(api.readPeople);
-}
+export const resetInvite = () => (note.textContent = usualNote);

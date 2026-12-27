@@ -36,6 +36,8 @@ export interface Dream {
   lucid: boolean;
   /** Made up, to try the app with. */
   example: boolean;
+  /** Others may read it, as long as the account is public. */
+  public: boolean;
   /** The server suggests that the app asks it to carry on with this dream. */
   retry: boolean;
 }
@@ -60,8 +62,8 @@ export interface Passkey {
 /** Your account, as the app shows it. */
 export interface Profile {
   account: number;
-  /** Whoever set up the app. */
-  owner: boolean;
+  /** Whether others may read the dreams that you share. */
+  public: boolean;
   name: string;
   /** One of the animals, or a photo as base64 text. */
   picture: string;
@@ -127,12 +129,18 @@ export interface SimilarDream {
   title: string | null;
 }
 
-/** What whoever set up the app sees about everybody else. */
-export interface People {
-  accounts: number;
-  most: number;
-  /** Whether new people can join. */
-  open: boolean;
+/** Somebody with a public account. */
+export interface Person {
+  account: number;
+  name: string;
+  /** One of the animals, or "photo". */
+  picture: string;
+}
+
+/** What others see of a dream. Never the recording. */
+export interface PublicDream extends Pick<Dream, "id" | "recordedAt" | "title" | "labels" | "lucid" | "pictureBytes"> {
+  transcript: string;
+  person: Person;
 }
 
 export interface StorageInfo {

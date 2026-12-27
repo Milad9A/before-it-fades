@@ -66,6 +66,8 @@ export function formatDate(time: number): string {
   });
 }
 
+export const formatDay = (time: number) => new Date(time).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+
 /** Shows a message under a form, also when it would be further down than the screen. */
 export function tell(node: HTMLElement, message: string): void {
   node.textContent = message;

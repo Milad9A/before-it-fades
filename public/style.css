@@ -78,7 +78,7 @@ button:disabled { opacity: 0.5; }
 .orb { width: 9rem; margin: 0 0 1.75rem; }
 .example .note { font-size: 0.85rem; }
 .example .chips { gap: 0.4rem; margin-top: 0.9rem; }
-.example .chip { display: grid; place-items: center; min-width: 0; }
+.example .chip { min-width: 0; }
 .example .transcript { font-size: 1.05rem; }
 .example .insight { background: var(--accent-dim); }
 .faces { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; }
@@ -158,7 +158,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
   overflow-x: auto; scrollbar-width: none;
 }
 #filters .chip { flex: none; }
-#dreams { list-style: none; padding: 0; }
+#dreams, #public-dreams { list-style: none; padding: 0; }
 .dream { padding: 1.25rem 0; border-top: 1px solid var(--line); }
 .dream .chips { gap: 0.4rem; margin-top: 0.75rem; }
 .open { display: block; width: 100%; padding: 0; text-align: start; }
@@ -170,7 +170,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 }
 
 /* One dream, and settings */
-#dream h1 { font: 600 1.7rem/1.25 ui-serif, "New York", Georgia, serif; margin: 0.3rem 0 1rem; }
+#dream h1, #public-dream h1 { font: 600 1.7rem/1.25 ui-serif, "New York", Georgia, serif; margin: 0.3rem 0 1rem; }
 #dream section { margin-top: 1.5rem; }
 #dream .note { margin-top: 1.5rem; }
 #dream > .primary { margin: 2rem 0 0.75rem; }
@@ -220,7 +220,6 @@ progress { width: 100%; height: 0.5rem; border: 0; border-radius: 0.25rem; overf
 .animal[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--night), 0 0 0 6px var(--glow); }
 #current-email { overflow-wrap: anywhere; }
 #login-change-status:empty, #face-id-status:empty, #leave-status:empty { display: none; }
-#people { display: grid; gap: 0.75rem; }
 #passkeys:empty { display: none; }
 #passkeys { display: grid; gap: 0.6rem; padding: 0; list-style: none; }
 #passkeys li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; }
@@ -265,11 +264,23 @@ progress { width: 100%; height: 0.5rem; border: 0; border-radius: 0.25rem; overf
 .strip .level-2 { background: #4a7cc0; }
 .strip .level-3 { background: #9cc2f2; }
 
+/* Dreams of others */
+#discover-back { margin-bottom: 1rem; }
+#discover-status { margin-top: 0.5rem; }
+.byline { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; padding: 0; color: var(--text-dim); }
+#public-dream .chips { margin-top: 1.5rem; }
+span.chip { display: grid; place-items: center; }
+
+/* Private or public */
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+#go-public { display: grid; gap: 0.75rem; }
+#public-status:empty { display: none; }
+
 /* Navigation */
 #nav {
   position: fixed; inset: auto 0 0; display: flex; justify-content: center; gap: 0.5rem;
   padding: 0.6rem 1rem calc(env(safe-area-inset-bottom) + 0.6rem);
   background: linear-gradient(transparent, var(--night) 35%);
 }
-#nav button { flex: 1; max-width: 11rem; min-height: 3rem; border-radius: 1.5rem; color: var(--text-dim); }
+#nav button { flex: 1; max-width: 11rem; padding: 0; min-height: 3rem; border-radius: 1.5rem; color: var(--text-dim); }
 #nav button[aria-current] { background: var(--night-raised); color: var(--text); }

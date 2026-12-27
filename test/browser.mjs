@@ -2,7 +2,7 @@
 // Uses the Playwright that is installed on the machine, so the project doesn't depend on it.
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { CODE, EMAIL, makeDataDir, PASSWORD, withServer } from "./harness.mjs";
+import { EMAIL, makeDataDir, PASSWORD, TOKEN, withServer } from "./harness.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const shots = process.env.SCREENSHOTS;
@@ -27,20 +27,17 @@ export async function withApp(port, test, prepare = () => {}) {
 /** From the first page to "login" or "join". */
 export const goTo = (page, view) => page.locator(`#landing [data-go=${view}]`).first().click();
 
-/** As whoever set up the app. */
-export async function register(page) {
-  await goTo(page, "login");
-  await page.getByText("Forgot your password?").click();
-  await page.getByText("I set up this app").click();
-  await page.fill("#setup-code", CODE);
-  await page.fill("#code-email", EMAIL);
-  await page.fill("#code-password", PASSWORD);
-  await tap(page, "Save and log in");
-  await skipOffer(page);
+/** With the login that a database from an earlier version already has. */
+export async function useOldLogin(page) {
+  await page.context().addCookies([
+    { name: "__Host-session", value: TOKEN, domain: "localhost", path: "/", secure: true, httpOnly: true },
+  ]);
+  await page.reload();
+  await page.locator("#capture-title", { hasText: "Tap and talk" }).waitFor();
 }
 
-/** As anybody else. */
-export async function joinAs(page, email, password = PASSWORD) {
+/** Creates an account. */
+export async function register(page, email = EMAIL, password = PASSWORD) {
   await goTo(page, "join");
   await page.fill("#join-email", email);
   await page.fill("#join-password", password);

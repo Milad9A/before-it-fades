@@ -6,7 +6,7 @@ import { buildBook } from "./book";
 import { $, confirmTap, formatSize, messageOf } from "./dom";
 import { buildExport } from "./export";
 import { makerButton } from "./files";
-import { showFriends } from "./friends";
+import { resetInvite } from "./friends";
 import { clearJournal } from "./journal";
 import { clearPatterns } from "./patterns";
 import { forgetProfile, refreshProfile } from "./profile";
@@ -131,7 +131,8 @@ deleteButton.onclick = () =>
 
 onShow("settings", () => {
   void changeStorage(api.readStorage);
-  void refreshProfile().then(showFriends);
+  void refreshProfile();
+  resetInvite();
   showReminder();
   if (makers.some((maker) => maker.isBusy())) return;
   for (const maker of makers) maker.reset();

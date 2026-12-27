@@ -22,18 +22,22 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
   a feeling and tags, both on Workers AI (`src/worker/ai.ts`). The models are set in
   `src/worker/settings.ts`. A step that fails, or finds the daily free allowance used up, is picked up
   again when the app is open later. What you tapped or edited yourself is never replaced.
-- **Accounts.** Everything in the database belongs to an account, and number 1 is whoever set up the app.
-  Every request about a dream first goes through one check of whose it is (`requireOwnDream` in
+- **Accounts.** Everything in the database belongs to an account, and all accounts are equal. Every request about a dream first goes through one check of whose it is (`requireOwnDream` in
   `src/worker/dreams.ts`), and every list is made for one account. On the phone, recordings and answers that wait
-  for a connection remember whose they are. An account can be deleted in the profile, except for number 1.
+  for a connection remember whose they are. An account can be deleted in the profile.
+- **Private or public.** Every account starts out private. In the profile it can be made public, for new dreams only or for
+  older ones too, and each dream can be kept private (`setPublic` in `src/worker/profile.ts`). Everybody with an account
+  finds what is shared under Discover: title, text, tags, picture and day, an hour after the dream was told, and never a
+  recording, an email address or an example dream. All of that goes through one condition, `PUBLIC_DREAMS` in
+  `src/worker/people.ts`. Going back to private takes everything back at once.
 - **Fair shares.** Everybody uses the free plan of one Cloudflare account, so `src/worker/settings.ts` sets limits:
-  100 accounts, and for each person 30 MB of recordings, 30 dreams a day and about 600 of the 10,000 daily
-  AI units (`src/worker/limits.ts`). Everybody but number 1 together can use 7,500 units and 200 MB, so the rest is always
-  there for number 1. When the shared storage is full, new recordings only stay until their text is ready.
-- **Keeping recordings.** A free database holds 500 MB, and 250 MB of it are for number 1. Before a new recording
-  would go over somebody's share, their own oldest ones are deleted. Starred recordings, and ones whose text isn't there yet, are never
-  deleted automatically, and texts always stay (`src/worker/recordings.ts`). With "Keep recordings"
-  turned off in Settings, each new recording is deleted once its text is ready.
+  100 accounts, and for each person 50 MB of recordings, 30 dreams a day and about 1,000 of the 10,000 daily
+  AI units (`src/worker/limits.ts`). When the storage that everybody shares is full, new recordings only stay until
+  their text is ready.
+- **Keeping recordings.** A free database holds 500 MB, and 425 MB of them are for keeping recordings. Before a new
+  recording would go over somebody's share, their own oldest ones are deleted. Starred recordings, and ones whose text
+  isn't there yet, are never deleted automatically, and texts always stay (`src/worker/recordings.ts`). With "Keep
+  recordings" turned off in Settings, each new recording is deleted once its text is ready.
 - **Patterns.** The server sends every dream's date and tags, and the phone does the counting
   (`src/app/insights.ts`), because it knows the time zone. A connection is only shown when it is
   unlikely to be chance, and the bar goes up with the number of things that are compared.
@@ -60,11 +64,8 @@ One Cloudflare Worker serves the app (`src/app`, `public`) and the server (`src/
   A password has to be slow to check, which doesn't fit into the free plan's 10 ms, so the phone does the
   slow part (`src/app/password.ts`) and the server only gets and hashes the result (`src/worker/password.ts`).
   After ten wrong passwords in 15 minutes the server stops checking them; Face ID still works then.
-- **Joining.** Anybody can create an account, at most five a day from one connection. Number 1 can close the app
-  for new people in Settings. The app never sends mail, so after forgetting the password you log in with
-  Face ID and set a new one.
-- **Setup code.** Number 1 can also get back in with the `SETUP_CODE` secret from the Cloudflare dashboard, of at least 16
-  characters. A code works once. It keeps the dreams and logs out every device.
+- **Joining.** Anybody can create an account, at most five a day from one connection. The app never sends mail, so
+  after forgetting the password you log in with Face ID and set a new one. There is no other way back in, for anybody.
 - **Before logging in.** `public/index.html` has a page about the app, and one that says what is stored about you.
   Keep the second one true when something changes. For the same reason `wrangler.jsonc` turns off the log of every
   request: it would hold the words that people search for.
@@ -78,8 +79,9 @@ to the address, so after renaming the Worker or the account's workers.dev subdom
 
 ## Checking changes
 
-`npm ci && npm test` checks the types and runs eleven scripts side by side, with a stand-in for Workers
-AI: `account`, `people`, `capture`, `journal`, `patterns`, `extras` and `share` use the whole app in a browser, `insights` checks the counting,
+`npm ci && npm test` checks the types and runs twelve scripts side by side, with a stand-in for Workers
+AI: `account`, `people`, `public`, `capture`, `journal`, `patterns`, `extras` and `share` use the whole app in a browser, `insights` checks the counting,
 `storage` checks which recordings are deleted, `upgrade` opens a database of the first version in
-the current one, and `accounts` one of the last version that had only one account.
+the current one, `accounts` one of the last version that had only one account, and `public` one of the last version
+where every account was private.
 The browser scripts need Playwright with Chromium, `unzip` and `pdftotext` installed on the machine.

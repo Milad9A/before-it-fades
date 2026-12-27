@@ -4,6 +4,7 @@ import { currentAccount, isKnown, setAccount } from "./account";
 import { forgetLabels } from "./answers";
 import * as api from "./api";
 import { syncAndReport } from "./capture";
+import { clearDiscover } from "./discover";
 import { $, tell } from "./dom";
 import { clearJournal } from "./journal";
 import { deriveKey } from "./password";
@@ -14,7 +15,6 @@ import { currentView, onShow, show } from "./views";
 
 const joinForm = $<HTMLFormElement>("join-form");
 const loginForm = $<HTMLFormElement>("login-form");
-const codeForm = $<HTMLFormElement>("code-form");
 const forgotten = $<HTMLDetailsElement>("forgotten");
 const faceIdButton = $<HTMLButtonElement>("login-face-id");
 const value = (id: string) => $<HTMLInputElement>(id).value;
@@ -22,7 +22,6 @@ const submitOf = (form: HTMLFormElement) => form.querySelector<HTMLButtonElement
 
 onShow("login", () => {
   loginForm.reset();
-  codeForm.reset();
   forgotten.open = false;
   $("login-status").textContent = "";
   $("leave-login").hidden = isKnown(); // then there are the tabs
@@ -55,6 +54,7 @@ async function enter(button: HTMLButtonElement, status: HTMLElement, logIn: () =
 async function forgetPerson(): Promise<void> {
   clearJournal();
   clearPatterns();
+  clearDiscover();
   forgetLabels();
   forgetProfile();
   await turnOffReminder().catch(() => {});
@@ -79,7 +79,6 @@ function enterWith(form: HTMLFormElement, status: string, id: string, logIn: (em
 }
 enterWith(joinForm, "join-status", "join", api.join);
 enterWith(loginForm, "login-status", "login", api.login);
-enterWith(codeForm, "login-status", "code", (email, key) => api.register(value("setup-code"), email, key));
 faceIdButton.addEventListener("click", () => enter(faceIdButton, $("login-status"), api.loginWithFaceId));
 
 // ---- Offering Face ID, right after a password was typed ----

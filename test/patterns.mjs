@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { api, listDreams, register, shot, tap, withApp } from "./browser.mjs";
+import { api, listDreams, shot, tap, useOldLogin, withApp } from "./browser.mjs";
 import { call, seedVersion1, step, until } from "./harness.mjs";
 
 const now = new Date();
@@ -49,7 +49,7 @@ const test = async ({ url, data, open }) => {
       const { status } = await call(url, "PATCH", `dreams/${id}`, { title, addLabels: labels, ...more });
       assert.equal(status, 200);
     }));
-    await register(page);
+    await useOldLogin(page);
   });
 
   await step("with a weak signal it says that it's loading, and offers another try", async () => {

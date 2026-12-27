@@ -1,6 +1,6 @@
 // Several people in one app: joining, that nobody gets at anybody else's things, fair shares, and leaving.
 import assert from "node:assert/strict";
-import { api, goTo, joinAs, listDreams, logIn, recordFor, register, shot, skipOffer, stored, tap, withApp } from "./browser.mjs";
+import { api, goTo, listDreams, logIn, recordFor, register, shot, skipOffer, stored, tap, withApp } from "./browser.mjs";
 import { EMAIL, names, PASSWORD, step, until } from "./harness.mjs";
 
 const FRIEND = "friend@example.com";
@@ -11,7 +11,7 @@ const LABELS = [{ kind: "person", name: "Anna" }, { kind: "place", name: "Attic"
 
 await withApp(8799, async ({ url, context, open }) => {
   const phone = () => context.browser().newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-  const owner = await open();
+  const me = await open();
   const friendsPhone = await phone();
   friendsPhone.setDefaultTimeout(8000);
   const friend = await open(friendsPhone);
@@ -48,27 +48,27 @@ await withApp(8799, async ({ url, context, open }) => {
   let dream;
 
   await step("who isn't logged in sees what the app is, and can read what is stored", async () => {
-    await says(owner, "Catch your dream before it fades.");
-    assert.equal(await owner.locator("#nav").isVisible(), false);
-    await owner.locator("#landing [data-go=privacy]").click();
-    await says(owner, "aren’t end-to-end encrypted");
-    await tap(owner, "‹ Back");
-    await goTo(owner, "join");
-    await owner.fill("#join-email", "half@example.com");
-    await shot(owner, "join");
-    await tap(owner, "What is stored about you");
-    await tap(owner, "‹ Back");
-    assert.equal(await owner.inputValue("#join-email"), "half@example.com");
-    await tap(owner, "‹ Back");
-    await owner.locator("#landing").waitFor();
+    await says(me, "Catch your dream before it fades.");
+    assert.equal(await me.locator("#nav").isVisible(), false);
+    await me.locator("#landing [data-go=privacy]").click();
+    await says(me, "aren’t end-to-end encrypted");
+    await tap(me, "‹ Back");
+    await goTo(me, "join");
+    await me.fill("#join-email", "half@example.com");
+    await shot(me, "join");
+    await tap(me, "What is stored about you");
+    await tap(me, "‹ Back");
+    assert.equal(await me.inputValue("#join-email"), "half@example.com");
+    await tap(me, "‹ Back");
+    await me.locator("#landing").waitFor();
   });
 
   await step("a friend joins without any code, and starts with an empty journal", async () => {
-    await register(owner);
-    dream = await addDream(owner);
-    await tagged(owner, dream);
-    assert.equal(await status(owner, "PATCH", `dreams/${dream}`, { addLabels: LABELS }), 200);
-    assert.equal(await status(owner, "POST", `dreams/${dream}/picture`), 200);
+    await register(me);
+    dream = await addDream(me);
+    await tagged(me, dream);
+    assert.equal(await status(me, "PATCH", `dreams/${dream}`, { addLabels: LABELS }), 200);
+    assert.equal(await status(me, "POST", `dreams/${dream}/picture`), 200);
 
     await goTo(friend, "join");
     await friend.fill("#join-email", EMAIL);
@@ -81,19 +81,19 @@ await withApp(8799, async ({ url, context, open }) => {
     await shot(friend, "offer");
     await skipOffer(friend);
     const { body } = await api(friend, "GET", "profile");
-    assert.deepEqual([body.account, body.owner, body.email], [2, false, FRIEND]);
+    assert.deepEqual([body.account, body.public, body.email], [3, false, FRIEND]);
     await tap(friend, "Dreams");
     assert.equal(await friend.locator(".dream").count(), 0);
     assert.deepEqual(await listDreams(friend), []);
   });
 
   await step("nobody gets at somebody else's dreams, labels, recaps or passkeys", async () => {
-    const before = await api(owner, "GET", `dreams/${dream}`);
+    const before = await api(me, "GET", `dreams/${dream}`);
     const info = { recordedAt: Date.now(), durationMs: 1000, audioType: "audio/mp4", audioBytes: 6 };
     const routes = [
       ["GET", ""], ["PUT", "", info], ["PATCH", "", { title: "Mine" }], ["DELETE", ""],
       ["PUT", "/answers", { labels: LABELS, lucid: true }], ["PUT", "/star", { starred: true }],
-      ["DELETE", "/recording"], ["GET", "/similar"], ["GET", "/picture"], ["POST", "/picture"], ["DELETE", "/picture"],
+      ["PUT", "/public", { public: true }], ["DELETE", "/recording"], ["GET", "/similar"], ["GET", "/picture"], ["POST", "/picture"], ["DELETE", "/picture"],
       ["PUT", "/parts/0", "xxxx"], ["GET", "/parts/0"], ["POST", "/complete"], ["POST", "/process"],
     ];
     for (const [method, action, body] of routes) {
@@ -108,17 +108,16 @@ await withApp(8799, async ({ url, context, open }) => {
     const month = new Date().toISOString().slice(0, 7);
     const everything = { from: Date.now() - 20 * 86_400_000, to: Date.now() + 86_400_000 };
     assert.ok((await status(friend, "POST", `recaps/${month}`, everything)) >= 400);
-    assert.deepEqual([await status(friend, "GET", "people"), await status(friend, "PUT", "people", { open: false })], [404, 404]);
     assert.equal((await api(friend, "GET", "settings")).body.dreams, 0);
 
     await api(friend, "PUT", "settings", { keepRecordings: false });
     await api(friend, "PATCH", "profile", { name: "Friend" });
     assert.equal(await status(friend, "DELETE", "dreams"), 200);
-    assert.equal((await api(owner, "GET", "settings")).body.keepRecordings, true);
-    assert.equal((await api(owner, "GET", "profile")).body.name, "");
-    assert.deepEqual(await api(owner, "GET", `dreams/${dream}`), before);
-    assert.equal(await status(owner, "GET", `dreams/${dream}/parts/0`), 200);
-    assert.equal(await status(owner, "GET", `dreams/${dream}/picture`), 200);
+    assert.equal((await api(me, "GET", "settings")).body.keepRecordings, true);
+    assert.equal((await api(me, "GET", "profile")).body.name, "");
+    assert.deepEqual(await api(me, "GET", `dreams/${dream}`), before);
+    assert.equal(await status(me, "GET", `dreams/${dream}/parts/0`), 200);
+    assert.equal(await status(me, "GET", `dreams/${dream}/picture`), 200);
     await api(friend, "PUT", "settings", { keepRecordings: true });
   });
 
@@ -130,10 +129,10 @@ await withApp(8799, async ({ url, context, open }) => {
     assert.deepEqual((await api(friend, "GET", `dreams/${id}/similar`)).body.dreams, []);
     assert.equal(await status(friend, "DELETE", `dreams/${id}`), 200);
     assert.deepEqual((await api(friend, "GET", "labels")).body.labels, []);
-    assert.deepEqual(names((await listDreams(owner))[0]), ["Anna", "Attic", ...FOUND.slice(1)]);
+    assert.deepEqual(names((await listDreams(me))[0]), ["Anna", "Attic", ...FOUND.slice(1)]);
   });
 
-  await step("the free AI is shared: one person can't use it up, and the owner isn't limited", async () => {
+  await step("the free AI is shared, and nobody can use it up alone", async () => {
     const minutes = 60_000;
     const processed = async (page, id) => {
       let latest;
@@ -143,15 +142,15 @@ await withApp(8799, async ({ url, context, open }) => {
       });
       return latest;
     };
-    await processed(friend, await addDream(friend, 14 * minutes)); // about 660 of 600 neurons, but it was the last one
+    await processed(friend, await addDream(friend, 22 * minutes)); // about 1030 of 1000 neurons, but it was the last one
     const waiting = await processed(friend, await addDream(friend, 2 * minutes));
     assert.match(waiting.error, /Your share of today’s free AI is used up/);
     assert.equal(waiting.transcript, null);
     const longest = await processed(friend, await addDream(friend, 60 * minutes));
     assert.equal(longest.transcript, null);
-    const own = await processed(owner, await addDream(owner, 14 * minutes));
-    const second = await processed(owner, await addDream(owner, 14 * minutes));
-    for (const { error } of [own, second]) assert.ok(!/share/.test(error ?? ""));
+    const mine = await processed(me, await addDream(me, 22 * minutes));
+    assert.ok(mine.transcript, "somebody else still has their own share");
+    assert.match((await processed(me, await addDream(me, 2 * minutes))).error, /Your share/, "it's the same for everybody");
   });
 
   await step("thirty dreams a day are enough for one person", async () => {
@@ -165,7 +164,7 @@ await withApp(8799, async ({ url, context, open }) => {
     await recordFor(friend, 600);
     await says(friend, "It uploads tomorrow");
     assert.equal((await stored(friend)).recordings, 1);
-    assert.equal(await status(owner, "PUT", `dreams/${crypto.randomUUID()}`, info), 200);
+    assert.equal(await status(me, "PUT", `dreams/${crypto.randomUUID()}`, info), 200);
   });
 
   await step("two people on one phone: what waits on it goes to the right one", async () => {
@@ -179,34 +178,16 @@ await withApp(8799, async ({ url, context, open }) => {
     await skipOffer(friend);
     await says(friend, "Tap and talk");
     await tap(friend, "Dreams");
-    await until("the owner's dreams are shown", async () => (await friend.locator(".dream").count()) === 3);
+    await until("the other person's dreams are shown", async () => (await friend.locator(".dream").count()) === 3);
     assert.equal((await stored(friend)).recordings, 2, "they still wait for the friend");
-    assert.equal((await listDreams(owner)).length, 3);
+    assert.equal((await listDreams(me)).length, 3);
     await tap(friend, "Profile and settings");
-    await until("the owner's profile is shown", async () => (await friend.textContent("#profile-email")) === EMAIL);
+    await until("the other person's profile is shown", async () => (await friend.textContent("#profile-email")) === EMAIL);
     await logOut(friend);
     await logIn(friend, FRIEND);
     await skipOffer(friend);
     await until("the friend's dreams are there again", async () => (await listDreams(friend)).length === 3);
     await says(friend, "2 dreams are safe on this phone.");
-  });
-
-  await step("the owner sees how many there are, and can close the app for new ones", async () => {
-    await owner.reload();
-    await openSettings(owner);
-    await says(owner, "Accounts: 2 of 100, yours included.");
-    await owner.locator("#people-note").scrollIntoViewIfNeeded();
-    await shot(owner, "friends");
-    await owner.click("#joining");
-    await says(owner, "Nobody new can join.");
-    const refused = await join("late@example.com", "192.0.2.7");
-    assert.deepEqual([refused.status, (await refused.json()).error], [403, "New accounts are closed at the moment."]);
-    await owner.click("#joining");
-    await says(owner, "Anybody with the link can join.");
-    await owner.click("#open-profile");
-    await says(owner, "Face ID");
-    assert.equal(await owner.locator("#delete-account").isVisible(), false);
-    assert.equal(await status(owner, "DELETE", "account"), 409);
   });
 
   await step("one connection can only create a few accounts a day, and an email address only one", async () => {
@@ -221,7 +202,6 @@ await withApp(8799, async ({ url, context, open }) => {
   await step("deleting an account takes everything with it, and nothing of anybody else", async () => {
     const [cookie] = await friendsPhone.cookies();
     await openSettings(friend);
-    assert.equal(await friend.locator("#people").isVisible(), false);
     await friend.click("#open-profile");
     await friend.locator("#delete-account").scrollIntoViewIfNeeded();
     await shot(friend, "leave");
@@ -234,11 +214,11 @@ await withApp(8799, async ({ url, context, open }) => {
     assert.equal(session.status, 401);
     await logIn(friend, FRIEND);
     await says(friend, "The email or the password isn’t right.");
-    assert.equal((await listDreams(owner)).length, 3);
-    assert.equal(await status(owner, "GET", `dreams/${dream}/parts/0`), 200);
+    assert.equal((await listDreams(me)).length, 3);
+    assert.equal(await status(me, "GET", `dreams/${dream}/parts/0`), 200);
 
     await tap(friend, "‹ Back");
-    await joinAs(friend, FRIEND);
+    await register(friend, FRIEND);
     const { body } = await api(friend, "GET", "profile");
     assert.ok(body.account > 7, "a number is never used twice");
     assert.deepEqual([body.name, await listDreams(friend)], ["", []]);

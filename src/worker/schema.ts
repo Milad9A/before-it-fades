@@ -129,6 +129,16 @@ export const TEXT_MIGRATIONS = [
     `CREATE TABLE ai_usage (
       day TEXT NOT NULL, account_id INTEGER NOT NULL, neurons INTEGER NOT NULL, PRIMARY KEY (day, account_id))`,
   ],
+  [
+    // An account is private while this is empty.
+    `ALTER TABLE accounts ADD COLUMN public_since INTEGER`,
+    // 1 if others may read it, 0 if its account said no, and empty if nobody was ever asked, which also means no.
+    `ALTER TABLE dreams ADD COLUMN public INTEGER`,
+    `CREATE INDEX public_dreams ON dreams (recorded_at DESC) WHERE public = 1`,
+    // No account is special any more: nobody can close the app, and the setup code is gone.
+    `DROP TABLE settings`,
+    `DROP TABLE used_setup_codes`,
+  ],
 ];
 
 export const RECORDINGS_MIGRATIONS = [

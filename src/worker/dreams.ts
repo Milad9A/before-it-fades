@@ -15,7 +15,7 @@ import { HttpError, json, readJson } from "./http";
 import { addLabels, allLabels, readLabels, removeLabels, removeUnusedLabels } from "./labels";
 import { mayTry } from "./limits";
 import { deleteRecordings, eraseMedia, keepsRecordings, makeRoom, storedSize } from "./recordings";
-import { DREAMS_A_DAY, DREAMS_PER_PAGE, MAX_PARTS, OWNER } from "./settings";
+import { DREAMS_A_DAY, DREAMS_PER_PAGE, MAX_PARTS } from "./settings";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
@@ -43,6 +43,7 @@ interface DreamRow {
   vividness: number | null;
   lucid: number;
   example: number;
+  public: number | null;
 }
 
 const SELECT_DREAM = `SELECT dreams.*, (
@@ -77,13 +78,15 @@ export async function startUpload(request: Request, env: Env, account: number, i
   if (partCount(audioBytes) > MAX_PARTS) throw new HttpError(413, "This recording is too long to save.");
 
   const status = await env.TEXT_DB.prepare("SELECT status FROM dreams WHERE id = ?").bind(id).first<string>("status");
-  if (!status && account !== OWNER && !(await mayTry(env, "dream", account, DREAMS_A_DAY, DAY))) {
+  if (!status && !(await mayTry(env, "dream", account, DREAMS_A_DAY, DAY))) {
     throw new HttpError(429, "That’s a lot of dreams for one day. The rest waits on your phone until tomorrow.");
   }
   if (!status || status === "uploading") await makeRoom(env, account, id, audioBytes);
+  // Only public if the account already was when the dream was told, and not when it is uploaded.
   await env.TEXT_DB.prepare(
-    `INSERT INTO dreams (id, recorded_at, duration_ms, status, status_at, audio_type, audio_bytes, audio, account_id)
-     VALUES (?1, ?2, ?3, 'uploading', ?4, ?5, ?6, ?7, ?8)
+    `INSERT INTO dreams (id, recorded_at, duration_ms, status, status_at, audio_type, audio_bytes, audio, account_id, public)
+     VALUES (?1, ?2, ?3, 'uploading', ?4, ?5, ?6, ?7, ?8,
+       (SELECT 1 FROM accounts WHERE id = ?8 AND public_since <= ?2))
      ON CONFLICT (id) DO UPDATE SET
        recorded_at = ?2, duration_ms = ?3, status_at = ?4, audio_type = ?5, audio_bytes = ?6
      WHERE status = 'uploading' AND account_id = ?8`,
@@ -208,6 +211,14 @@ export async function starDream(request: Request, env: Env, id: string): Promise
   return json(toDream(await findDream(env, id)));
 }
 
+/** Whether others may read this dream, while its account is public. */
+export async function shareDream(request: Request, env: Env, id: string): Promise<Response> {
+  const { public: isPublic } = await readJson<Pick<Dream, "public">>(request);
+  if (typeof isPublic !== "boolean") throw new HttpError(400, "This setting can’t be saved.");
+  await env.TEXT_DB.prepare("UPDATE dreams SET public = ? WHERE id = ? AND example = 0").bind(isPublic ? 1 : 0, id).run();
+  return json(toDream(await findDream(env, id)));
+}
+
 export async function deleteRecording(env: Env, id: string): Promise<Response> {
   const dream = await findDream(env, id);
   if (!dream.transcript) throw new HttpError(409, "This dream has no text yet, so the recording is all there is of it.");
@@ -310,6 +321,7 @@ export function toDream(row: DreamRow): Dream {
     vividness: row.vividness,
     lucid: row.lucid === 1,
     example: row.example === 1,
+    public: row.public === 1,
     retry: canContinue(row),
   };
 }

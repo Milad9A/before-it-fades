@@ -60,8 +60,8 @@
       </section>
       <section>
         <div class="faces" aria-hidden="true"><img src="/animal-fox.svg" alt="" width="64" height="64"><img src="/animal-owl.svg" alt="" width="64" height="64"><img src="/animal-hedgehog.svg" alt="" width="64" height="64"><img src="/animal-penguin.svg" alt="" width="64" height="64"></div>
-        <h2>Only for you</h2>
-        <p>Everybody has their own journal, and nobody who uses the app can see yours. You can delete it at any time.</p>
+        <h2>Only for you, unless you want to share</h2>
+        <p>Your journal is private. If you like, make your account public and let others read the dreams that you choose. You can delete everything at any time.</p>
         <button class="quiet" type="button" data-go="privacy">What is stored about you</button>
       </section>
       <section class="in-safari" hidden>
@@ -118,19 +118,6 @@
           Look for it in your iPhone’s Passwords app. If you turned on Face ID, log in with it and set a new password in
           your profile. The app never sends mail, so there is no other way in.
         </p>
-        <details>
-          <summary>I set up this app</summary>
-          <form id="code-form">
-            <label for="setup-code">Setup code</label>
-            <input id="setup-code" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
-            <label for="code-email">Email</label>
-            <input id="code-email" type="email" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required>
-            <label for="code-password">New password, at least 10 characters</label>
-            <input id="code-password" type="password" autocomplete="new-password" minlength="10" required>
-            <button class="primary" type="submit">Save and log in</button>
-          </form>
-          <p class="note">A setup code works once. You set it in Cloudflare.</p>
-        </details>
       </details>
     </main>
 
@@ -152,7 +139,9 @@
       </section>
       <section>
         <h2>Who can see it</h2>
-        <p>Nobody else who uses the app can see your dreams or your email address. There is nothing to publish or to follow.</p>
+        <p>Only you, as long as your account is private. Every account starts that way.</p>
+        <p>If you make it public, everybody with an account can read the dreams that you share: title, text, tags, picture and day, with your name and picture. New dreams are shared an hour after you told them, and you can keep any dream to yourself. Your recordings, email address and patterns always stay private.</p>
+        <p>You can go back to private at any time. Then nobody can open your dreams any more, but somebody may have copied one before.</p>
         <p>The dreams aren’t end-to-end encrypted, because the server writes the text. So whoever runs the app could technically open the database.</p>
       </section>
       <section>
@@ -177,6 +166,7 @@
       <p id="capture-title" class="title">Tap and talk</p>
       <p id="capture-status" class="status" role="status"></p>
       <button id="capture-action" class="secondary" type="button" hidden></button>
+      <p id="capture-public" class="note" hidden>Your account is public. Others can read a new dream after an hour.</p>
     </main>
 
     <main id="prompts" hidden>
@@ -202,6 +192,16 @@
       <p id="patterns-status" class="status" role="status"></p>
       <div id="patterns-content"></div>
     </main>
+
+    <main id="discover" hidden>
+      <button id="discover-back" class="quiet" type="button" hidden>‹ Discover</button>
+      <h1 id="discover-title">Discover</h1>
+      <p id="discover-status" class="status" role="status"></p>
+      <ol id="public-dreams"></ol>
+      <button id="older-public" class="secondary" type="button" hidden>Show older dreams</button>
+    </main>
+
+    <main id="public-dream" hidden></main>
 
     <main id="dream" hidden></main>
 
@@ -244,11 +244,7 @@
       <section>
         <h2>Friends</h2>
         <button id="invite" class="secondary" type="button">Invite somebody</button>
-        <p id="invite-note" class="note" role="status">They get their own account and journal. Nobody can see anybody else’s dreams.</p>
-        <div id="people" hidden>
-          <button id="joining" class="switch" type="button" role="switch" aria-checked="true" disabled>New people can join</button>
-          <p id="people-note" class="note"></p>
-        </div>
+        <p id="invite-note" class="note" role="status">They get their own account and journal, which is private unless they make it public.</p>
       </section>
       <button class="link" type="button" data-go="privacy">What is stored about you</button>
       <button id="logout" class="secondary" type="button">Log out</button>
@@ -284,6 +280,24 @@
         <input id="photo" type="file" accept="image/*" aria-label="Photo" hidden>
       </section>
       <section>
+        <h2>Who can read your dreams</h2>
+        <div class="choice">
+          <button id="private" class="chip" type="button" aria-pressed="true">Private</button>
+          <button id="public" class="chip" type="button" aria-pressed="false">Public</button>
+        </div>
+        <p id="privacy-note" class="note">Only you can read your dreams.</p>
+        <button id="see-public" class="secondary" type="button" hidden>See what others see</button>
+        <div id="go-public" class="card" hidden>
+          <p>Everybody with an account can then read the dreams that you share: title, text, tags and picture, with your name. <span id="nameless">You have no name yet, so it would say “Somebody”.</span></p>
+          <p>Your recordings, email and patterns stay private. You can keep any dream to yourself, and new ones only show up after an hour.</p>
+          <p class="note">Dreams often name other people. Would they be fine with it?</p>
+          <button id="share-new" class="primary" type="button">Share new dreams from now on</button>
+          <button id="share-older" class="secondary" type="button">Share my older dreams too</button>
+          <button id="stay-private" class="secondary" type="button">Stay private</button>
+          <p id="public-status" class="status" role="status"></p>
+        </div>
+      </section>
+      <section>
         <h2>Email and password</h2>
         <p id="current-email"></p>
         <form id="change-login" hidden>
@@ -314,7 +328,7 @@
         <button id="add-face-id" class="secondary" type="button">Add Face ID</button>
         <p id="face-id-status" class="status" role="status"></p>
       </section>
-      <section id="leave" hidden>
+      <section>
         <h2>Delete your account</h2>
         <button id="delete-account" class="secondary" type="button">Delete my account</button>
         <p class="note">Every dream and every recording goes with it. Export them first if you want to keep them.</p>
@@ -326,6 +340,7 @@
       <button type="button" data-view="capture">Record</button>
       <button type="button" data-view="journal">Dreams</button>
       <button type="button" data-view="patterns">Patterns</button>
+      <button type="button" data-view="discover">Discover</button>
     </nav>
   </body>
 </html>

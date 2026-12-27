@@ -1,11 +1,12 @@
 // Starts the real server with a local database, for one test script.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { RECORDINGS_MIGRATIONS, TEXT_MIGRATIONS } from "../src/worker/schema.ts";
 
-export const CODE = "a-long-test-setup-code";
 export const EMAIL = "dreamer@example.com";
 export const PASSWORD = "sheep over the fence";
 export const makeDataDir = () => mkdtemp(join(tmpdir(), "before-it-fades-"));
@@ -19,7 +20,7 @@ export async function withServer(port, data, test) {
     "npx",
     [
       "wrangler", "dev", "-c", "test/wrangler.jsonc", "--port", `${port}`, "--inspector-port", `${port + 1000}`,
-      "--persist-to", data, "--var", `SETUP_CODE:${CODE}`,
+      "--persist-to", data,
     ],
     { detached: true, stdio: ["ignore", "pipe", "pipe"] },
   );
@@ -57,7 +58,7 @@ export async function until(what, check, timeout = 10_000) {
 export const names = (dream) => dream.labels.map(({ name }) => name).sort();
 
 export const OLD_PASSKEY = "b2xkLXBhc3NrZXk";
-const TOKEN = "a-session-from-the-first-version";
+export const TOKEN = "a-session-from-the-first-version";
 
 /** Fills a new database the way the first version of the app left it, with a passkey and a login. */
 export function seedVersion1(data, dreams = []) {
@@ -80,6 +81,20 @@ export function seedVersion1(data, dreams = []) {
   if (recorded.length === 0) return;
   execute("recordings", "--command", recorded.map(({ id, audio }) =>
     `INSERT INTO recording_parts VALUES ('${id}', 0, '${audio.toString("base64")}');`).join(" "));
+}
+
+/** The same, but brought up to a later version of the text database, and then changed with these statements. */
+export function seedVersion(last, data, dreams, statements) {
+  seedVersion1(data, dreams);
+  const run = (database, all) => {
+    const file = join(data, `${database}.sql`);
+    writeFileSync(file, all.map((sql) => `${sql};\n`).join(""));
+    execFileSync("npx", ["wrangler", "d1", "execute", database, "--local", "--yes", "-c", "test/wrangler.jsonc", "--persist-to", data, "--file", file]);
+  };
+  const upTo = (migrations, last) =>
+    migrations.slice(1, last).flatMap((list, index) => [...list, `INSERT INTO schema_migrations (version) VALUES (${index + 2})`]);
+  run("recordings", upTo(RECORDINGS_MIGRATIONS, RECORDINGS_MIGRATIONS.length));
+  run("text", [...upTo(TEXT_MIGRATIONS, last), ...statements]);
 }
 
 /** Calls the server directly, with the login from the first version. */

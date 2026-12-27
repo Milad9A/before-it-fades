@@ -7,10 +7,9 @@
 import { isEmail, tidyEmail } from "../shared";
 import { HttpError, readJson } from "./http";
 import { connectionOf, forgetTries, mayTry } from "./limits";
-import { canJoin } from "./people";
 import { readProfile } from "./profile";
 import { base64url, newSession, sha256, WITH_PASSWORD, type Session } from "./sessions";
-import { MAX_ACCOUNTS, MIN_SETUP_CODE_LENGTH, OWNER } from "./settings";
+import { MAX_ACCOUNTS } from "./settings";
 
 const MINUTE = 60_000;
 const DAY = 1440 * MINUTE;
@@ -60,7 +59,6 @@ function explainConflict(error: unknown): never {
 
 export async function join(request: Request, env: Env): Promise<Response> {
   const login = await readLogin(await readJson<NewLogin>(request));
-  if (!(await canJoin(env))) throw new HttpError(403, "New accounts are closed at the moment.");
   if (!(await mayTry(env, "join", await connectionOf(request), MOST_NEW_ACCOUNTS, DAY))) {
     throw new HttpError(429, "Too many new accounts from your connection. Please try again tomorrow.");
   }
@@ -77,50 +75,6 @@ export async function join(request: Request, env: Env): Promise<Response> {
   const session = await newSession(env, account, WITH_PASSWORD);
   await env.TEXT_DB.batch(session.statements);
   return session.response();
-}
-
-// ---- The one-time setup code: the first login of whoever set up the app, and their way back in ----
-
-export async function register(request: Request, env: Env): Promise<Response> {
-  const body = await readJson<NewLogin & { code: string }>(request);
-  const connection = await connectionOf(request);
-  if (!(await mayTry(env, "code", connection, MOST_TRIES, COUNTED_FOR))) {
-    throw new HttpError(429, "Too many wrong codes. Please wait 15 minutes.");
-  }
-  const codeHash = await checkSetupCode(env, body.code);
-  const login = await readLogin(body);
-  const session = await newSession(env, OWNER, WITH_PASSWORD);
-  try {
-    // One transaction: the code can only be used once, even if two requests arrive together.
-    await env.TEXT_DB.batch([
-      env.TEXT_DB.prepare("INSERT INTO used_setup_codes (hash, used_at) VALUES (?, ?)").bind(codeHash, Date.now()),
-      updateLogin(env, OWNER, login),
-      env.TEXT_DB.prepare("DELETE FROM sessions WHERE account_id = ?").bind(OWNER),
-      ...session.statements,
-    ]);
-  } catch (error) {
-    console.error("Registering failed", error);
-    explainConflict(error);
-  }
-  await forgetTries(env, "login", connection);
-  return session.response();
-}
-
-/** Returns the hash of the setup code if the code is right and still unused. */
-async function checkSetupCode(env: Env, code: unknown): Promise<string> {
-  const expected = env.SETUP_CODE?.trim() ?? "";
-  if (!expected) throw new HttpError(503, "The setup code isn’t set in Cloudflare yet.");
-  if (expected.length < MIN_SETUP_CODE_LENGTH) {
-    throw new HttpError(503, `The setup code in Cloudflare needs at least ${MIN_SETUP_CODE_LENGTH} characters.`);
-  }
-  const [expectedHash, givenHash] = await Promise.all([sha256(expected), sha256(String(code ?? "").trim())]);
-  if (!crypto.subtle.timingSafeEqual(expectedHash, givenHash)) throw new HttpError(403, "That setup code isn’t right.");
-
-  const hash = base64url.encode(expectedHash);
-  if (await env.TEXT_DB.prepare("SELECT 1 FROM used_setup_codes WHERE hash = ?").bind(hash).first()) {
-    throw new HttpError(403, "That setup code has been used. Set a new one in Cloudflare first.");
-  }
-  return hash;
 }
 
 // ---- Logging in ----

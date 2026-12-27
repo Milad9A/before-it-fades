@@ -2,10 +2,11 @@ import { isKnown } from "./account";
 import { $ } from "./dom";
 
 const VIEWS = [
-  "landing", "join", "login", "offer", "privacy", "capture", "prompts", "journal", "patterns", "dream", "settings", "profile", "card",
+  "landing", "join", "login", "offer", "privacy", "capture", "prompts", "journal", "patterns", "discover", "public-dream",
+  "dream", "settings", "profile", "card",
 ] as const;
 export type View = (typeof VIEWS)[number];
-const TABS: View[] = ["capture", "journal", "patterns"];
+const TABS: View[] = ["capture", "journal", "patterns", "discover"];
 /** Coming back to one of these, you are where you left. */
 const REMEMBERED: View[] = [...TABS, "landing", "join"];
 

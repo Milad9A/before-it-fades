@@ -1,38 +1,70 @@
-// Who may use the app. Whoever set it up can close it for new people, and only sees how many there are.
+// What people see of each other. Every account starts out private, and then nothing of it gets here.
 
-import type { People } from "../shared";
-import { deleteEverything } from "./dreams";
-import { HttpError, json, readJson } from "./http";
-import { logout, type Session } from "./sessions";
-import { MAX_ACCOUNTS, OWNER } from "./settings";
+import type { Person, PublicDream } from "../shared";
+import { HttpError, json } from "./http";
+import { readPicture } from "./pictures";
+import { DREAMS_PER_PAGE } from "./settings";
 
-export const canJoin = async (env: Env) =>
-  !(await env.TEXT_DB.prepare("SELECT 1 FROM settings WHERE key = 'joining' AND value = 'closed'").first());
+/** Others see a dream an hour after it was told and written down. Half asleep, you may tell more than you want to share. */
+const DELAY = 3_600_000;
 
-export async function readPeople(env: Env, { account }: Session): Promise<Response> {
-  if (account !== OWNER) throw new HttpError(404, "Not found.");
-  const accounts = await env.TEXT_DB.prepare("SELECT COUNT(*) AS accounts FROM accounts").first<number>("accounts");
-  return json({ accounts: accounts!, most: MAX_ACCOUNTS, open: await canJoin(env) } satisfies People);
+/** Every request for somebody else's dream uses this. ?1 is the time an hour ago. */
+const PUBLIC_DREAMS = `FROM dreams JOIN accounts ON accounts.id = account_id
+  WHERE public = 1 AND public_since IS NOT NULL AND example = 0
+    AND status IN ('transcribed', 'tagging', 'tagged') AND transcript != '' AND recorded_at <= ?1 AND status_at <= ?1`;
+
+interface PublicRow {
+  id: string;
+  recorded_at: number;
+  title: string | null;
+  transcript: string;
+  labels: string;
+  lucid: number;
+  picture_bytes: number;
+  account_id: number;
+  name: string;
+  picture: string;
 }
 
-export async function savePeople(request: Request, env: Env, session: Session): Promise<Response> {
-  if (session.account !== OWNER) throw new HttpError(404, "Not found.");
-  const { open } = await readJson<People>(request);
-  if (typeof open !== "boolean") throw new HttpError(400, "This setting can’t be saved.");
-  await env.TEXT_DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('joining', ?)").bind(open ? "open" : "closed").run();
-  return readPeople(env, session);
+/** The newest public dreams, of everybody or of one person. */
+export async function listPublic(env: Env, url: URL): Promise<Response> {
+  const before = Number(url.searchParams.get("before")) || Number.MAX_SAFE_INTEGER;
+  const account = Number(url.searchParams.get("account")) || null;
+  const { results } = await env.TEXT_DB.prepare(
+    `SELECT dreams.id, recorded_at, title, transcript, lucid, picture_bytes, account_id, name,
+       CASE WHEN LENGTH(picture) > 20 THEN 'photo' ELSE picture END AS picture,
+       (SELECT json_group_array(json_object('kind', kind, 'name', labels.name))
+        FROM dream_labels JOIN labels ON labels.id = label_id WHERE dream_id = dreams.id) AS labels
+     ${PUBLIC_DREAMS} AND recorded_at < ?2 AND (?3 IS NULL OR account_id = ?3) ORDER BY recorded_at DESC LIMIT ?4`,
+  )
+    .bind(Date.now() - DELAY, before, account, DREAMS_PER_PAGE + 1)
+    .all<PublicRow>();
+  return json({ dreams: results.slice(0, DREAMS_PER_PAGE).map(toPublicDream), more: results.length > DREAMS_PER_PAGE });
 }
 
-/** Deletes an account with everything in it, and logs out all of its devices. */
-export async function leave(request: Request, env: Env, { account }: Session): Promise<Response> {
-  if (account === OWNER) throw new HttpError(409, "This account runs the app, so it has to stay. You can delete every dream in it.");
-  await deleteEverything(env, account);
-  await env.TEXT_DB.batch([
-    ...["credentials", "sessions", "challenges", "reminders", "ai_usage"].map((table) =>
-      env.TEXT_DB.prepare(`DELETE FROM ${table} WHERE account_id = ?`).bind(account),
-    ),
-    env.TEXT_DB.prepare("DELETE FROM attempts WHERE kind IN ('account', 'dream', 'reminder') AND who = ?").bind(String(account)),
-    env.TEXT_DB.prepare("DELETE FROM accounts WHERE id = ?").bind(account),
-  ]);
-  return logout(request, env);
+const toPublicDream = (row: PublicRow): PublicDream => ({
+  id: row.id,
+  recordedAt: row.recorded_at,
+  title: row.title,
+  transcript: row.transcript,
+  labels: JSON.parse(row.labels),
+  lucid: row.lucid === 1,
+  pictureBytes: row.picture_bytes,
+  person: { account: row.account_id, name: row.name, picture: row.picture } satisfies Person,
+});
+
+export async function readPublicPicture(env: Env, id: string): Promise<Response> {
+  const isPublic = await env.TEXT_DB.prepare(`SELECT 1 ${PUBLIC_DREAMS} AND dreams.id = ?2`).bind(Date.now() - DELAY, id).first();
+  if (!isPublic) throw new HttpError(404, "This dream isn’t there.");
+  return readPicture(env, id);
+}
+
+export async function readPhoto(env: Env, account: number): Promise<Response> {
+  const photo = await env.TEXT_DB.prepare("SELECT picture FROM accounts WHERE id = ? AND public_since IS NOT NULL AND LENGTH(picture) > 20")
+    .bind(account)
+    .first<string>("picture");
+  if (!photo) throw new HttpError(404, "There is no photo.");
+  return new Response(Uint8Array.from(atob(photo), (char) => char.charCodeAt(0)), {
+    headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=300", "x-content-type-options": "nosniff" },
+  });
 }

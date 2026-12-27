@@ -17,7 +17,7 @@ await withApp(8790, async ({ url, context, open }) => {
       ["DELETE", `dreams/${id}/recording`], ["DELETE", "dreams"], ["GET", "settings"], ["PUT", "settings"],
       ["GET", "profile"], ["PATCH", "profile"], ["PUT", "profile/login"],
       ["POST", "passkeys/options"], ["POST", "passkeys"], ["DELETE", "passkeys/abc"],
-      ["GET", "people"], ["PUT", "people"], ["DELETE", "account"], ["PUT", "examples"], ["DELETE", "examples"], ["GET", "reminder"], ["PUT", "reminder"], ["DELETE", "reminder"], ["POST", "reminder/try"],
+      ["GET", "public"], ["GET", "public/photo/1"], ["GET", "public/picture/x"], ["PUT", "profile/public"], ["DELETE", "account"], ["PUT", "examples"], ["DELETE", "examples"], ["GET", "reminder"], ["PUT", "reminder"], ["DELETE", "reminder"], ["POST", "reminder/try"],
       ["PUT", `dreams/${id}/parts/0`],
       ["GET", `dreams/${id}/parts/0`], ["POST", `dreams/${id}/complete`], ["POST", `dreams/${id}/process`],
     ]) {

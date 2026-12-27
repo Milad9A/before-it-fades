@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { api, register, shot, tap, withApp } from "./browser.mjs";
+import { api, shot, tap, useOldLogin, withApp } from "./browser.mjs";
 import { seedVersion1, step, until } from "./harness.mjs";
 
 const DAY = 86_400_000;
@@ -41,7 +41,7 @@ const test = async ({ url, data, context, open }) => {
   const minutes = (count) => noon + count * 60_000;
 
   await step("only real push services, times and time zones are accepted", async () => {
-    await register(page);
+    await useOldLogin(page);
     for (const [title, id] of dreams.map(({ title, id }) => [title, id])) {
       if (title) assert.equal((await api(page, "PATCH", `dreams/${id}`, { title })).status, 200);
     }

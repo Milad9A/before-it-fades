@@ -1,5 +1,5 @@
 import { startAuthentication, startRegistration, type PublicKeyCredentialCreationOptionsJSON } from "@simplewebauthn/browser";
-import type { Answers, Dream, DreamEdit, Label, PatternData, People, Profile, Recap, RecordingInfo, SimilarDream, StorageInfo } from "../shared";
+import type { Answers, Dream, DreamEdit, Label, PatternData, Profile, PublicDream, Recap, RecordingInfo, SimilarDream, StorageInfo } from "../shared";
 
 export class ApiError extends Error {
   /** Status 0 means the server couldn't be reached. */
@@ -13,7 +13,7 @@ const PATIENCE_MS = 120_000;
 const SCREEN_PATIENCE_MS = 20_000;
 
 async function call(method: string, path: string, body?: string, type = "application/json"): Promise<Response> {
-  const fillsScreen = method === "GET" && !path.includes("/parts/") && !path.endsWith("/picture");
+  const fillsScreen = method === "GET" && !path.includes("/parts/") && !path.includes("/picture");
   const init: RequestInit = { method, signal: AbortSignal.timeout(fillsScreen ? SCREEN_PATIENCE_MS : PATIENCE_MS) };
   if (body !== undefined) Object.assign(init, { body, headers: { "content-type": type } });
   let response: Response;
@@ -33,7 +33,6 @@ const post = async (path: string, data: unknown = {}) => (await call("POST", pat
 // A key is what src/app/password.ts makes of the password.
 type LoggedIn = Promise<{ account: number }>;
 export const join = (email: string, key: string): LoggedIn => post("join", { email, key });
-export const register = (code: string, email: string, key: string): LoggedIn => post("register", { code, email, key });
 export const login = (email: string, key: string): LoggedIn => post("login", { email, key });
 
 export async function loginWithFaceId(): LoggedIn {
@@ -110,6 +109,18 @@ export async function starDream(id: string, starred: boolean): Promise<Dream> {
   return (await call("PUT", `dreams/${id}/star`, JSON.stringify({ starred }))).json();
 }
 
+export async function shareDream(id: string, isPublic: boolean): Promise<Dream> {
+  return (await call("PUT", `dreams/${id}/public`, JSON.stringify({ public: isPublic }))).json();
+}
+
+/** What others share, the newest first. */
+export async function listPublic(account?: number, before?: number): Promise<{ dreams: PublicDream[]; more: boolean }> {
+  const query = new URLSearchParams();
+  if (account) query.set("account", `${account}`);
+  if (before) query.set("before", `${before}`);
+  return (await call("GET", `public?${query}`)).json();
+}
+
 export async function deleteRecording(id: string): Promise<Dream> {
   return (await call("DELETE", `dreams/${id}/recording`)).json();
 }
@@ -118,8 +129,6 @@ export const deleteDream = (id: string) => call("DELETE", `dreams/${id}`);
 export const deleteEverything = () => call("DELETE", "dreams");
 export const deleteAccount = () => call("DELETE", "account");
 
-export const readPeople = async (): Promise<People> => (await call("GET", "people")).json();
-export const setJoining = async (open: boolean): Promise<People> => (await call("PUT", "people", JSON.stringify({ open }))).json();
 
 export async function readStorage(): Promise<StorageInfo> {
   return (await call("GET", "settings")).json();
@@ -135,6 +144,11 @@ export async function readProfile(): Promise<Profile> {
 
 export async function saveProfile(change: { name?: string; picture?: string }): Promise<Profile> {
   return (await call("PATCH", "profile", JSON.stringify(change))).json();
+}
+
+/** `older` also shares the dreams from before, except for the ones that you kept to yourself. */
+export async function setPublic(isPublic: boolean, older = false): Promise<Profile> {
+  return (await call("PUT", "profile/public", JSON.stringify({ public: isPublic, older }))).json();
 }
 
 /** The current key is only needed when the profile says so. */
@@ -190,8 +204,11 @@ export async function deletePicture(id: string): Promise<Dream> {
   return (await call("DELETE", `dreams/${id}/picture`)).json();
 }
 
-export async function downloadPicture(id: string): Promise<Blob> {
-  const base64 = await (await call("GET", `dreams/${id}/picture`)).text();
+export const downloadPicture = (id: string) => picture(`dreams/${id}/picture`);
+export const downloadPublicPicture = (id: string) => picture(`public/picture/${id}`);
+
+async function picture(path: string): Promise<Blob> {
+  const base64 = await (await call("GET", path)).text();
   return new Blob([fromBase64(base64)], { type: base64.startsWith("iVBOR") ? "image/png" : "image/jpeg" });
 }
 

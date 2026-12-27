@@ -1,13 +1,8 @@
 // Opens the database of the last version with only one account, with everything in it, in the current version.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { RECORDINGS_MIGRATIONS, TEXT_MIGRATIONS } from "../src/worker/schema.ts";
-import { call, EMAIL, makeDataDir, names, OLD_PASSKEY, seedVersion1, step, withServer } from "./harness.mjs";
+import { call, EMAIL, makeDataDir, names, OLD_PASSKEY, seedVersion, step, withServer } from "./harness.mjs";
 
-const LAST = 9;
 const KEY = "k".repeat(43);
 const [SEA, SCHOOL, EXAMPLE] = Array.from({ length: 3 }, () => crypto.randomUUID());
 const AUDIO = Buffer.from("not really audio, but it has to survive");
@@ -16,22 +11,13 @@ const month = new Date(recordedAt).toISOString().slice(0, 7);
 const dream = { recordedAt, status: "transcribed", audioBytes: AUDIO.length, audio: AUDIO };
 
 const data = await makeDataDir();
-seedVersion1(data, [
+const dreams = [
   { ...dream, id: SEA, transcript: "Anna and I swam." },
   { ...dream, id: SCHOOL, recordedAt: recordedAt - 1, transcript: "An exam." },
   { ...dream, id: EXAMPLE, recordedAt: recordedAt - 2, transcript: "Made up." },
-]);
+];
 const sha = (text) => createHash("sha256").update(text).digest("base64url");
-const run = (database, statements) => {
-  const file = join(data, `${database}.sql`);
-  writeFileSync(file, statements.map((sql) => `${sql};\n`).join(""));
-  execFileSync("npx", ["wrangler", "d1", "execute", database, "--local", "--yes", "-c", "test/wrangler.jsonc", "--persist-to", data, "--file", file]);
-};
-const upTo = (migrations, last) =>
-  migrations.slice(1, last).flatMap((list, index) => [...list, `INSERT INTO schema_migrations (version) VALUES (${index + 2})`]);
-run("recordings", upTo(RECORDINGS_MIGRATIONS, RECORDINGS_MIGRATIONS.length));
-run("text", [
-  ...upTo(TEXT_MIGRATIONS, LAST),
+seedVersion(9, data, dreams, [
   `UPDATE account SET name = 'Luna', picture = 'fox', email = '${EMAIL}', salt = 'salt', hash = '${sha(`salt:${KEY}`)}'`,
   `UPDATE dreams SET status = 'tagged', title = 'Swimming', starred = 1, vividness = 4, lucid = 1 WHERE id = '${SEA}'`,
   `UPDATE dreams SET status = 'tagged', title = 'Exam' WHERE id = '${SCHOOL}'`,
@@ -53,7 +39,8 @@ await withServer(8800, data, async (url) => {
     const [profile, { dreams }, { labels }, patterns, storage] = await Promise.all([
       api("GET", "profile"), api("GET", "dreams"), api("GET", "labels"), api("GET", "patterns?since=0"), api("GET", "settings"),
     ]);
-    assert.deepEqual([profile.account, profile.owner, profile.name, profile.picture, profile.email], [1, true, "Luna", "fox", EMAIL]);
+    assert.deepEqual([profile.account, profile.public, profile.name, profile.picture, profile.email], [1, false, "Luna", "fox", EMAIL]);
+    assert.ok(dreams.every((dream) => dream.public === false));
     assert.deepEqual(profile.passkeys.map(({ id }) => id), [OLD_PASSKEY]);
     assert.deepEqual(dreams.map(({ id, title }) => [id, title]), [[SEA, "Swimming"], [SCHOOL, "Exam"], [EXAMPLE, "Example"]]);
     assert.deepEqual(dreams.map(names), [["Anna", "The sea"], ["Anna", "School"], []]);

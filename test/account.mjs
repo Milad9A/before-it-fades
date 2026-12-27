@@ -1,7 +1,7 @@
 // Registering, the password, Face ID, and the profile.
 import assert from "node:assert/strict";
 import { api, goTo, logIn, shot, tap, withApp } from "./browser.mjs";
-import { CODE, EMAIL, PASSWORD, step, until } from "./harness.mjs";
+import { EMAIL, PASSWORD, step, until } from "./harness.mjs";
 
 const NEW_PASSWORD = "a boat made of toast";
 
@@ -31,34 +31,23 @@ await withApp(8796, async ({ url, context, open }) => {
       body: JSON.stringify({ email, key }),
     });
 
-  await step("a wrong setup code and a short password are refused", async () => {
+  await step("creating an account, but not with a short password", async () => {
     await shot(page, "landing");
     await goTo(page, "login");
     await shot(page, "login");
-    assert.equal((await tryKey("k".repeat(43), EMAIL, "192.0.2.3")).status, 403, "there is no password to log in with yet");
-    await page.getByText("Forgot your password?").click();
-    await page.getByText("I set up this app").click();
-    await page.fill("#setup-code", "not-the-right-setup-code");
-    await page.fill("#code-email", EMAIL);
-    await page.fill("#code-password", "short");
-    await tap(page, "Save and log in");
-    assert.equal(await page.$eval("#code-password", (input) => input.validity.tooShort), true);
-    await page.fill("#code-password", PASSWORD);
-    await tap(page, "Save and log in");
-    await says("That setup code isn’t right.");
-    await shot(page, "register");
-  });
-
-  await step("the setup code creates the login, once", async () => {
-    await page.fill("#setup-code", CODE);
-    await tap(page, "Save and log in");
+    assert.equal((await tryKey("k".repeat(43), EMAIL, "192.0.2.3")).status, 403, "there is no account yet");
+    await tap(page, "New here? Create an account");
+    await page.fill("#join-email", EMAIL);
+    await page.fill("#join-password", "short");
+    await tap(page, "Create account");
+    assert.equal(await page.$eval("#join-password", (input) => input.validity.tooShort), true);
+    await page.fill("#join-password", PASSWORD);
+    await tap(page, "Create account");
     await says("Log in with Face ID next time?");
     await shot(page, "face-id-offer");
     await tap(page, "Not now");
     await recording();
-    const again = await api(page, "POST", "register", { code: CODE, email: EMAIL, key: "k".repeat(43) });
-    assert.equal(again.status, 403);
-    assert.match(again.body.error, /has been used/);
+    assert.equal((await api(page, "POST", "register", { code: "", email: EMAIL, key: "k".repeat(43) })).status, 404, "there is no setup code any more");
   });
 
   await step("a wrong password and an unknown email get the same answer", async () => {

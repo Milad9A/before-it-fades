@@ -1,7 +1,7 @@
 // Keeps guessing passwords slow, and shares the free allowance fairly.
 
 import { base64url, sha256 } from "./sessions";
-import { OWNER, PERSON_NEURONS, SHARED_NEURONS } from "./settings";
+import { PERSON_NEURONS } from "./settings";
 
 const DAY = 86_400_000;
 
@@ -46,13 +46,10 @@ export const COST_OF_PICTURE = 60;
  * may go beyond it. Otherwise a long dream would wait forever, if there was a short one every morning.
  */
 export async function spend(env: Env, account: number, neurons: number): Promise<void> {
-  if (account !== OWNER && neurons > 2 * PERSON_NEURONS) throw new Error("This recording is too long for the free AI.");
+  if (neurons > 2 * PERSON_NEURONS) throw new Error("This recording is too long for the free AI.");
   const { meta } = await env.TEXT_DB.prepare(
-    `INSERT INTO ai_usage (day, account_id, neurons)
-     SELECT ?1, ?2, ?3 FROM (
-       SELECT COALESCE(SUM(CASE WHEN account_id = ?2 THEN neurons END), 0) AS own,
-         COALESCE(SUM(CASE WHEN account_id != ${OWNER} THEN neurons END), 0) AS shared FROM ai_usage WHERE day = ?1)
-     WHERE ?2 = ${OWNER} OR (own < ${PERSON_NEURONS} AND shared + ?3 <= ${SHARED_NEURONS})
+    `INSERT INTO ai_usage (day, account_id, neurons) SELECT ?1, ?2, ?3
+     WHERE COALESCE((SELECT neurons FROM ai_usage WHERE day = ?1 AND account_id = ?2), 0) < ${PERSON_NEURONS}
      ON CONFLICT (day, account_id) DO UPDATE SET neurons = neurons + excluded.neurons`,
   )
     .bind(today(), account, neurons)

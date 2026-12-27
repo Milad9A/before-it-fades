@@ -3,7 +3,7 @@
 
 import type { StorageInfo } from "../shared";
 import { HttpError, json, readJson } from "./http";
-import { OWNER, OWNER_RECORDINGS, PERSON_RECORDINGS, SHARED_RECORDINGS, WAITING_RECORDINGS } from "./settings";
+import { PERSON_RECORDINGS, SHARED_RECORDINGS, WAITING_RECORDINGS } from "./settings";
 
 /** The size of a recording in the database, where it is base64 text. */
 const STORED_SIZE = "(audio_bytes + 2) / 3 * 4";
@@ -11,18 +11,15 @@ const STORED_SIZE = "(audio_bytes + 2) / 3 * 4";
 const DREAMS_WITH_MEDIA = "dreams INDEXED BY dreams_with_media WHERE (audio != 'deleted' OR picture_bytes > 0)";
 export const storedSize = (bytes: number) => Math.ceil(bytes / 3) * 4;
 
-const shareOf = (account: number) => (account === OWNER ? OWNER_RECORDINGS : PERSON_RECORDINGS);
-
 const wantsRecordings = async (env: Env, account: number) =>
   (await env.TEXT_DB.prepare("SELECT keep_recordings FROM accounts WHERE id = ?").bind(account).first("keep_recordings")) === 1;
 
-/** Whether everybody but the owner together still has room for more. The owner's share is always free for the owner. */
-const isRoomLeft = async (env: Env, account: number, bytes = 0) =>
-  account === OWNER || (await sharedBytes(env)) + bytes <= SHARED_RECORDINGS;
+/** Whether there is still room for more in what everybody shares. */
+const isRoomLeft = async (env: Env, bytes = 0) => (await sharedBytes(env)) + bytes <= SHARED_RECORDINGS;
 
 /** Otherwise a new recording only stays until its text is there. */
 export const keepsRecordings = async (env: Env, account: number) =>
-  (await wantsRecordings(env, account)) && (await isRoomLeft(env, account));
+  (await wantsRecordings(env, account)) && (await isRoomLeft(env));
 
 export async function saveSettings(request: Request, env: Env, account: number): Promise<Response> {
   const { keepRecordings } = await readJson<Pick<StorageInfo, "keepRecordings">>(request);
@@ -50,9 +47,9 @@ export async function readStorage(env: Env, account: number): Promise<Response> 
     .first<Omit<StorageInfo, "recordingLimit" | "keepRecordings" | "roomLeft">>();
   return json({
     ...usage!,
-    recordingLimit: shareOf(account),
+    recordingLimit: PERSON_RECORDINGS,
     keepRecordings: await wantsRecordings(env, account),
-    roomLeft: await isRoomLeft(env, account),
+    roomLeft: await isRoomLeft(env),
   } satisfies StorageInfo);
 }
 
@@ -96,21 +93,21 @@ async function usedBytes(env: Env, account: number, exceptId = ""): Promise<numb
 async function sharedBytes(env: Env): Promise<number> {
   const used = await env.TEXT_DB.prepare(
     `SELECT SUM(picture_bytes + CASE WHEN audio != 'deleted' THEN ${STORED_SIZE} ELSE 0 END) AS used
-     FROM ${DREAMS_WITH_MEDIA} AND account_id != ${OWNER}`,
+     FROM ${DREAMS_WITH_MEDIA}`,
   ).first<number>("used");
   return used ?? 0;
 }
 
 export const hasRoomFor = async (env: Env, account: number, bytes: number) =>
-  (await usedBytes(env, account)) + bytes <= shareOf(account) && (await isRoomLeft(env, account, bytes));
+  (await usedBytes(env, account)) + bytes <= PERSON_RECORDINGS && (await isRoomLeft(env, bytes));
 
 /** Deletes the account's oldest recordings if a new one wouldn't fit any more. Never anybody else's. */
 export async function makeRoom(env: Env, account: number, id: string, audioBytes: number): Promise<void> {
   const size = storedSize(audioBytes);
-  if (account !== OWNER && (await sharedBytes(env)) + size > SHARED_RECORDINGS + WAITING_RECORDINGS) {
+  if ((await sharedBytes(env)) + size > SHARED_RECORDINGS + WAITING_RECORDINGS) {
     throw new HttpError(503, "The storage that everybody shares is full. Your dream waits on your phone.");
   }
-  let excess = (await usedBytes(env, account, id)) + size - shareOf(account);
+  let excess = (await usedBytes(env, account, id)) + size - PERSON_RECORDINGS;
   if (excess <= 0) return;
 
   const { results } = await env.TEXT_DB.prepare(

@@ -31,7 +31,7 @@ async function start(): Promise<void> {
 }
 
 /** Here nothing can be lost by loading the page again. */
-const RELOADED: View[] = ["landing", "privacy", "capture", "journal", "patterns"];
+const RELOADED: View[] = ["landing", "privacy", "capture", "journal", "patterns", "discover"];
 let outdated = false;
 
 /** Loads a new version, but never while a dream could be lost or something is being filled in. */
@@ -59,7 +59,7 @@ if ("serviceWorker" in navigator) {
   // Somebody tapped the reminder while the app was still open. A dream that is being edited stays there.
   navigator.serviceWorker.addEventListener("message", () => {
     const view = currentView();
-    if (view === "journal" || view === "patterns") show("capture");
+    if (view === "journal" || view === "patterns" || view === "discover") show("capture");
   });
 }
 

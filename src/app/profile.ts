@@ -1,16 +1,17 @@
-// Your name and picture, and how you log in.
+// Your name and picture, who can read your dreams, and how you log in.
 
 import { ANIMALS, type Passkey, type Profile } from "../shared";
 import * as api from "./api";
+import { discover } from "./discover";
 import { $, button, confirmTap, element, messageOf, tell } from "./dom";
 import { deriveKey } from "./password";
 import { onShow, show } from "./views";
 
-type Shown = Pick<Profile, "name" | "picture" | "email">;
+type Shown = Pick<Profile, "name" | "picture" | "email" | "public">;
 
 /** Kept on the phone, so your picture is there at once and without a connection. */
 const KEPT = "profile";
-const NOBODY: Shown = { name: "", picture: ANIMALS[0]!, email: null };
+const NOBODY: Shown = { name: "", picture: ANIMALS[0]!, email: null, public: false };
 let shown: Shown = { ...NOBODY, ...JSON.parse(localStorage.getItem(KEPT) ?? "{}") };
 let profile: Profile | undefined;
 
@@ -27,6 +28,7 @@ $("close-profile").addEventListener("click", () => show("settings"));
 onShow("profile", () => {
   status.textContent = "";
   closeForms();
+  askToGoPublic(false);
   void refreshProfile().then((problem) => (status.textContent = problem ?? ""));
 });
 
@@ -40,8 +42,7 @@ export async function refreshProfile(): Promise<string | undefined> {
 }
 
 export const currentProfile = () => ({ name: shown.name, pictureUrl: pictureUrl(shown.picture) });
-/** Whether this is the account of whoever set up the app. */
-export const isOwner = () => profile?.owner === true;
+export const isPublic = () => shown.public;
 
 export function forgetProfile(): void {
   localStorage.removeItem(KEPT);
@@ -52,7 +53,7 @@ export function forgetProfile(): void {
 
 function showProfile(next: Profile): void {
   profile = next;
-  shown = { name: next.name, picture: next.picture, email: next.email };
+  shown = { name: next.name, picture: next.picture, email: next.email, public: next.public };
   localStorage.setItem(KEPT, JSON.stringify(shown));
   render();
 }
@@ -88,6 +89,7 @@ function render(): void {
   $("profile-email").textContent = email ?? "Name, picture and login";
   if (document.activeElement !== nameInput) nameInput.value = name;
   for (const [index, node] of animals.entries()) node.setAttribute("aria-pressed", String(ANIMALS[index] === picture));
+  renderPrivacy();
   if (profile) renderLogin(profile);
 }
 
@@ -141,6 +143,54 @@ async function shrink(file: File): Promise<string> {
   }
 }
 
+// ---- Private or public ----
+
+const goPublic = $("go-public");
+
+function renderPrivacy(): void {
+  $("private").setAttribute("aria-pressed", String(!shown.public));
+  $("public").setAttribute("aria-pressed", String(shown.public));
+  $("privacy-note").textContent = shown.public
+    ? "Everybody with an account can read the dreams that you share. You decide for each dream, when you open it."
+    : "Only you can read your dreams.";
+  $("privacy-note").hidden = !goPublic.hidden;
+  $("see-public").hidden = $("capture-public").hidden = !shown.public;
+}
+
+function askToGoPublic(asking: boolean): void {
+  goPublic.hidden = !asking;
+  $("nameless").hidden = shown.name !== "";
+  $("public-status").textContent = "";
+  renderPrivacy();
+}
+
+async function changePrivacy(isPublic: boolean, older = false): Promise<void> {
+  const buttons = goPublic.querySelectorAll("button");
+  for (const node of buttons) node.disabled = true;
+  try {
+    const changed = await api.setPublic(isPublic, older);
+    askToGoPublic(false);
+    showProfile(changed);
+  } catch (error) {
+    tell($("public-status"), `That didn’t work: ${messageOf(error)}`);
+  }
+  for (const node of buttons) node.disabled = false;
+}
+
+$("private").addEventListener("click", () => {
+  askToGoPublic(false);
+  if (shown.public) void changePrivacy(false);
+});
+$("public").addEventListener("click", () => {
+  if (!shown.public) askToGoPublic(true);
+});
+$("share-new").addEventListener("click", () => changePrivacy(true));
+$("share-older").addEventListener("click", () => changePrivacy(true, true));
+$("stay-private").addEventListener("click", () => askToGoPublic(false));
+$("see-public").addEventListener("click", () => {
+  if (profile) discover({ account: profile.account, name: shown.name, picture: ANIMALS.includes(shown.picture) ? shown.picture : "photo" });
+});
+
 // ---- Email and password ----
 
 const openLoginForm = $<HTMLButtonElement>("open-change-login");
@@ -155,8 +205,7 @@ function closeForms(): void {
   addFaceIdButton.onclick = () => void startAddingFaceId();
 }
 
-function renderLogin({ email, needsPassword, passkeys, owner }: Profile): void {
-  $("leave").hidden = owner;
+function renderLogin({ email, needsPassword, passkeys }: Profile): void {
   $("current-email").textContent = email ?? "You don’t have a password yet. With one, you can also log in without Face ID.";
   openLoginForm.textContent = email ? "Change email or password" : "Add an email and a password";
   openLoginForm.hidden = $("current-email").hidden = !loginForm.hidden;
