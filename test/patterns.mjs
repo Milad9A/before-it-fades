@@ -52,6 +52,21 @@ const test = async ({ url, data, open }) => {
     await register(page);
   });
 
+  await step("with a weak signal it says that it's loading, and offers another try", async () => {
+    const held = [];
+    await page.route("**/api/patterns*", (route) => void held.push(route));
+    await tap(page, "Patterns");
+    await page.locator("#patterns").getByText("Loading…").waitFor();
+    await until("the request is on its way", () => held.length > 0);
+    await held[0].abort();
+    await page.locator("#patterns").getByText("No connection.").waitFor();
+    await page.unroute("**/api/patterns*");
+    await tap(page, "Try again");
+    await card.waitFor();
+    assert.equal(await page.locator("#patterns-status").innerText(), "");
+    await tap(page, "Record");
+  });
+
   await step("a month that is over gets its recap by itself, once", async () => {
     let written = 0;
     page.on("request", (request) => (written += request.url().includes("/api/recaps/") ? 1 : 0));

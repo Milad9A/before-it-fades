@@ -8,14 +8,20 @@ export class ApiError extends Error {
   }
 }
 
+const PATIENCE_MS = 120_000;
+/** For what fills a screen: with a weak signal, saying so beats an empty page. */
+const SCREEN_PATIENCE_MS = 20_000;
+
 async function call(method: string, path: string, body?: string, type = "application/json"): Promise<Response> {
-  const init: RequestInit = { method, signal: AbortSignal.timeout(120_000) };
+  const fillsScreen = method === "GET" && !path.includes("/parts/") && !path.endsWith("/picture");
+  const init: RequestInit = { method, signal: AbortSignal.timeout(fillsScreen ? SCREEN_PATIENCE_MS : PATIENCE_MS) };
   if (body !== undefined) Object.assign(init, { body, headers: { "content-type": type } });
   let response: Response;
   try {
     response = await fetch(`/api/${path}`, init);
-  } catch {
-    throw new ApiError(0, "No connection.");
+  } catch (error) {
+    const slow = (error as { name?: string }).name === "TimeoutError";
+    throw new ApiError(0, slow ? "The server didn’t answer. The connection may be too weak." : "No connection.");
   }
   if (response.ok) return response;
   const { error } = await response.json().catch(() => ({}));

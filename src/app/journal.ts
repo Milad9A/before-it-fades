@@ -65,6 +65,7 @@ export async function refreshJournal(): Promise<void> {
   clearTimeout(poll);
   waiting = await listWaiting();
   render();
+  if (!dreams.length) $("journal-status").textContent = "Loading…";
   try {
     const page = await api.listDreams({ words, label: filter });
     if (number !== request) return; // a newer search is on its way

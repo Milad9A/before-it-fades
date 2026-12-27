@@ -32,6 +32,11 @@ const status = $("patterns-status");
 
 async function refresh(): Promise<void> {
   const number = ++request;
+  if (!dreams.length) {
+    status.textContent = "Loading…";
+    $("patterns-content").replaceChildren();
+    drawn = "";
+  }
   try {
     const data = await api.readPatterns(startOfMonth(Date.now(), -11));
     if (number !== request) return; // something newer is already here, or on its way
@@ -50,10 +55,25 @@ async function refresh(): Promise<void> {
       return;
     }
     status.textContent = messageOf(error);
+    if (!dreams.length) return offerAgain();
   }
-  render();
+  try {
+    render();
+  } catch (error) {
+    drawn = "";
+    console.error("Drawing the patterns failed", error);
+    status.textContent = `The patterns can’t be shown: ${messageOf(error)}`;
+    offerAgain();
+  }
 }
 
+function offerAgain(): void {
+  $("patterns-content").replaceChildren(button("Try again", "secondary", () => void refresh()));
+}
+
+window.addEventListener("online", () => {
+  if (currentView() === "patterns") void refresh();
+});
 onShow("patterns", () => void refresh());
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && currentView() === "patterns") void refresh();
@@ -65,6 +85,7 @@ export function clearPatterns(): void {
   dreams = [];
   recaps.clear();
   failed.clear();
+  status.textContent = "";
   render();
 }
 
